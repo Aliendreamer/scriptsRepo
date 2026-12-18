@@ -1,0 +1,68 @@
+{
+  "skills": {
+    "audit-package-version": {
+      "commit": "abc5f70d8ec8132760479514e5572869f9c74b62",
+      "computedHash": "f3eb67121332afd6417b8e87b90da0bc173ebaf93b224b5d146c09cd09d47f73",
+      "skillPath": "skills/dependencies/audit-package-version/SKILL.md",
+      "source": "Aliendreamer/ai.skills",
+      "sourceType": "github"
+    },
+    "circular-check": {
+      "commit": "abc5f70d8ec8132760479514e5572869f9c74b62",
+      "computedHash": "9cf17410f29bd091fadd32ca55a58ee6e46e1368a380e385fa21c200fa62b7aa",
+      "skillPath": "skills/dependencies/circular-check/SKILL.md",
+      "source": "Aliendreamer/ai.skills",
+      "sourceType": "github"
+    },
+    "context-hooks": {
+      "commit": "abc5f70d8ec8132760479514e5572869f9c74b62",
+      "computedHash": "3abafc56e42889af1155d4daaf4e7ff5a3ea2db1f93f912bde8f8451db2fb733",
+      "skillPath": "skills/agent-setup/context-hooks/SKILL.md",
+      "source": "Aliendreamer/ai.skills",
+      "sourceType": "github"
+    },
+    "conventional-commits": {
+      "commit": "abc5f70d8ec8132760479514e5572869f9c74b62",
+      "computedHash": "08d029f1f7f67a7ae15501762ead3ffb8356a2176c795e75f517526954e6d824",
+      "skillPath": "skills/workflow/conventional-commits/SKILL.md",
+      "source": "Aliendreamer/ai.skills",
+      "sourceType": "github"
+    },
+    "developer-flow": {
+      "commit": "abc5f70d8ec8132760479514e5572869f9c74b62",
+      "computedHash": "66eb5533f2b8f477523aeb5267d5df4518186e00f5cc042c67b33dd7ccb97711",
+      "skillPath": "skills/workflow/developer-flow/SKILL.md",
+      "source": "Aliendreamer/ai.skills",
+      "sourceType": "github"
+    },
+    "llm-setup-audit": {
+      "commit": "abc5f70d8ec8132760479514e5572869f9c74b62",
+      "computedHash": "77156dfd023c0c9d027747df8f0dde7439307bd8f61c3e2b5562709362388d46",
+      "skillPath": "skills/agent-setup/llm-setup-audit/SKILL.md",
+      "source": "Aliendreamer/ai.skills",
+      "sourceType": "github"
+    },
+    "md-files-audit": {
+      "commit": "abc5f70d8ec8132760479514e5572869f9c74b62",
+      "computedHash": "930a46721179889a37554e8785da5c52caded9b5736b468888fe5955629c1067",
+      "skillPath": "skills/quality/md-files-audit/SKILL.md",
+      "source": "Aliendreamer/ai.skills",
+      "sourceType": "github"
+    },
+    "setup-flow": {
+      "commit": "abc5f70d8ec8132760479514e5572869f9c74b62",
+      "computedHash": "a8012640d07e8f49052d534e7123a9960745c23f6ec92446e39773bf6e375071",
+      "skillPath": "skills/workflow/setup-flow/SKILL.md",
+      "source": "Aliendreamer/ai.skills",
+      "sourceType": "github"
+    },
+    "skill-optimizer": {
+      "commit": "abc5f70d8ec8132760479514e5572869f9c74b62",
+      "computedHash": "f3847d033062025a63ca67562a9757bd50dd7e361f313b338fff3f4783def8c9",
+      "skillPath": "skills/agent-setup/skill-optimizer/SKILL.md",
+      "source": "Aliendreamer/ai.skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

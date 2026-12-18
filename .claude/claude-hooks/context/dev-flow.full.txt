@@ -1,0 +1,4 @@
+scriptsRepo has no CI, build, package manager or test runner: it is standalone bash (bash/, husky/)
+and JS (js/, graphql/) snippets copied into other projects. Gates for what you change: `bash -n` +
+`shellcheck` for .sh; `node --check` for .js. TDD = red-green-refactor; with no harness, prove a script by running it on scratch input in
+$TMPDIR and showing the output.
