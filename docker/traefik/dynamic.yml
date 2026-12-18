@@ -1,0 +1,141 @@
+# All routing lives here (file provider), not in docker labels: Traefik's docker provider can't
+# negotiate with this Docker daemon. Upstreams are addressed by their names on the devinfra network,
+# so a project that joins the network is routable here too (app, controlcenter and ha below belong
+# to project stacks; their routes return 502 until that project is up).
+http:
+  routers:
+    # PersonalCommandCenter web app (project stack).
+    app:
+      rule: 'Host(`app.pcc.localhost`)'
+      entryPoints: ['web']
+      service: app
+    # ControlCenter SSR BFF (project stack).
+    controlcenter:
+      rule: 'Host(`controlcenter.pcc.localhost`)'
+      entryPoints: ['web']
+      service: controlcenter
+    keycloak:
+      rule: 'Host(`keycloak.pcc.localhost`)'
+      entryPoints: ['web']
+      service: keycloak
+    keycloak-dnd:
+      rule: 'PathPrefix(`/`)'
+      entryPoints: ['dndkc']
+      service: keycloak
+    ha:
+      rule: 'Host(`ha.pcc.localhost`)'
+      entryPoints: ['web']
+      service: ha
+    ntfy:
+      rule: 'Host(`ntfy.pcc.localhost`)'
+      entryPoints: ['web']
+      service: ntfy
+    mailpit:
+      rule: 'Host(`mailpit.pcc.localhost`)'
+      entryPoints: ['web']
+      service: mailpit
+    searxng:
+      rule: 'Host(`searxng.pcc.localhost`)'
+      entryPoints: ['web']
+      service: searxng
+    portainer:
+      rule: 'Host(`portainer.pcc.localhost`)'
+      entryPoints: ['web']
+      service: portainer
+    ollama:
+      rule: 'Host(`ollama.pcc.localhost`)'
+      entryPoints: ['web']
+      service: ollama
+    qdrant:
+      rule: 'Host(`qdrant.pcc.localhost`)'
+      entryPoints: ['web']
+      service: qdrant
+    pgadmin:
+      rule: 'Host(`pgadmin.pcc.localhost`)'
+      entryPoints: ['web']
+      service: pgadmin
+    redisinsight:
+      rule: 'Host(`redisinsight.pcc.localhost`)'
+      entryPoints: ['web']
+      service: redisinsight
+    grafana:
+      rule: 'Host(`grafana.pcc.localhost`)'
+      entryPoints: ['web']
+      service: grafana
+    prometheus:
+      rule: 'Host(`prometheus.pcc.localhost`)'
+      entryPoints: ['web']
+      service: prometheus
+    tempo:
+      rule: 'Host(`tempo.pcc.localhost`)'
+      entryPoints: ['web']
+      service: tempo
+    mlflow:
+      rule: 'Host(`mlflow.pcc.localhost`)'
+      entryPoints: ['web']
+      service: mlflow
+  services:
+    app:
+      loadBalancer:
+        servers:
+          - url: 'http://web:3000'
+    controlcenter:
+      loadBalancer:
+        servers:
+          - url: 'http://controlcenter-frontend:3000'
+    keycloak:
+      loadBalancer:
+        servers:
+          - url: 'http://keycloak:8080'
+    ha:
+      loadBalancer:
+        servers:
+          - url: 'http://home-assistant:8123'
+    ntfy:
+      loadBalancer:
+        servers:
+          - url: 'http://ntfy:80'
+    mailpit:
+      loadBalancer:
+        servers:
+          - url: 'http://mailpit:8025'
+    searxng:
+      loadBalancer:
+        servers:
+          - url: 'http://searxng:8080'
+    portainer:
+      loadBalancer:
+        servers:
+          - url: 'http://portainer:9000'
+    ollama:
+      loadBalancer:
+        servers:
+          - url: 'http://ollama:11434'
+    qdrant:
+      loadBalancer:
+        servers:
+          - url: 'http://qdrant:6333'
+    pgadmin:
+      loadBalancer:
+        servers:
+          - url: 'http://pgadmin:80'
+    redisinsight:
+      loadBalancer:
+        servers:
+          - url: 'http://redisinsight:5540'
+    grafana:
+      loadBalancer:
+        servers:
+          - url: 'http://grafana:3000'
+    prometheus:
+      loadBalancer:
+        servers:
+          - url: 'http://prometheus:9090'
+    tempo:
+      loadBalancer:
+        servers:
+          - url: 'http://tempo:3200'
+    mlflow:
+      loadBalancer:
+        servers:
+          - url: 'http://mlflow:5000'

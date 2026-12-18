@@ -1,0 +1,400 @@
+# Shared dev infrastructure for personal projects. Not tied to any one project repo.
+#
+# Core services (no profile) always start: proxy, postgres, redis.
+# Everything else is grouped into profiles, so only what you need runs:
+#   ai     ollama, qdrant, mineru
+#   auth   keycloak, mailpit
+#   obs    otel-collector, tempo, prometheus, grafana, cadvisor, node-exporter, gpu-exporter
+#   ml     mlflow
+#   tools  pgadmin, redisinsight, portainer, searxng, ntfy, postgres-mcp
+#
+#   docker compose up -d                              # core only
+#   docker compose --profile ai --profile auth up -d  # core + ai + auth
+#   docker compose up -d qdrant                       # one service (+ its dependencies)
+#   COMPOSE_PROFILES=ai,tools in config.conf          # your default mix
+#
+# Users and passwords expand from config.conf (no defaults here): `devinfra` passes it, plain compose
+# needs `--env-file config.conf`.
+# Projects join the stack through the external `devinfra` network (see README.md).
+name: devinfra
+
+# All GPUs (WSL2 GPU paravirt). Drop `deploy: *gpu` from a service to run it on CPU.
+x-gpu: &gpu
+  resources:
+    reservations:
+      devices:
+        - driver: nvidia
+          count: all
+          capabilities: [gpu]
+
+# Lets psql reach the shared Postgres with no -h/-U/-d flags.
+x-pg-client: &pg-client
+  PGHOST: postgres
+  PGUSER: ${POSTGRES_USER:?}
+  PGPASSWORD: ${POSTGRES_PASSWORD:?}
+  PGDATABASE: ${POSTGRES_DB:?}
+
+# One-shot: create database $DB in the shared Postgres if missing (idempotent; initdb hooks only
+# fire on an empty volume, so this also covers existing volumes).
+x-db-init: &db-init
+  image: postgres:18-alpine
+  command:
+    - sh
+    - -c
+    - >
+      psql -tc "SELECT 1 FROM pg_database WHERE datname='$$DB'"
+      | grep -q 1 || psql -c "CREATE DATABASE $$DB"
+  depends_on:
+    postgres:
+      condition: service_healthy
+  restart: 'no'
+
+networks:
+  default:
+    name: devinfra
+
+services:
+  # --- core -----------------------------------------------------------------------------------
+
+  # Reverse proxy. Routes *.pcc.localhost via the FILE provider only (traefik/dynamic.yml): the docker
+  # provider can't negotiate with this Docker daemon, and no docker.sock mount is needed.
+  proxy:
+    image: traefik:v3.2
+    command:
+      - --providers.file.directory=/etc/traefik/dynamic
+      - --providers.file.watch=true
+      - --entrypoints.web.address=:80
+      - --entrypoints.dndkc.address=:8180
+    ports:
+      - '127.0.0.1:80:80'
+      - '127.0.0.1:8180:8180'
+    volumes:
+      - ./traefik:/etc/traefik/dynamic:ro
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    restart: unless-stopped
+
+  postgres:
+    build: postgres
+    command: postgres -c shared_preload_libraries=pg_stat_statements
+    # Loopback only, for local DB tools and projects running on the host (localhost:5432).
+    ports:
+      - '127.0.0.1:5432:5432'
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: ${POSTGRES_DB:?}
+    volumes:
+      # pg18 layout: mount at /var/lib/postgresql (data lives in 18/docker/), NOT .../data.
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 15
+    restart: unless-stopped
+
+  # One-shot: create pg_stat_statements + hypopg extensions (idempotent).
+  postgres-ext-init:
+    image: postgres:18-alpine
+    environment: *pg-client
+    command:
+      - sh
+      - -c
+      - >
+        psql
+        -c "CREATE EXTENSION IF NOT EXISTS pg_stat_statements"
+        -c "CREATE EXTENSION IF NOT EXISTS hypopg"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: 'no'
+
+  # TCP, so it can't ride the HTTP router: published on loopback localhost:6379 (no auth).
+  redis:
+    image: redis:7-alpine
+    command: ['redis-server', '--appendonly', 'yes']
+    ports:
+      - '127.0.0.1:6379:6379'
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+
+  # --- ai -------------------------------------------------------------------------------------
+
+  ollama:
+    image: ollama/ollama:0.40.19
+    profiles: [ai]
+    # GPU local LLM at ollama.pcc.localhost; no host port.
+    environment:
+      # Keep the embedder and the generator both resident (a cap of 1 thrashes RAG turns).
+      OLLAMA_MAX_LOADED_MODELS: '2'
+      OLLAMA_FLASH_ATTENTION: '1'
+      # ~halves KV-cache VRAM vs f16 at negligible quality cost.
+      OLLAMA_KV_CACHE_TYPE: q8_0
+      OLLAMA_NUM_PARALLEL: '1'
+      OLLAMA_MAX_QUEUE: '64'
+    deploy: *gpu
+    volumes:
+      - ollama-data:/root/.ollama
+    restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:v1.18.2
+    profiles: [ai]
+    # REST at qdrant.pcc.localhost; gRPC 6334 on the devinfra network only.
+    volumes:
+      - qdrant-data:/qdrant/storage
+    restart: unless-stopped
+
+  # MinerU PDF structure parser (pipeline + OCR). Reached at http://mineru:8000 on the devinfra
+  # network. Shares the GPU with ollama.
+  mineru:
+    build: mineru
+    profiles: [ai]
+    deploy: *gpu
+    ipc: host
+    shm_size: '8gb'
+    environment:
+      MINERU_MODEL_SOURCE: local
+    restart: unless-stopped
+
+  # --- auth -----------------------------------------------------------------------------------
+
+  keycloak-db-init:
+    <<: *db-init
+    profiles: [auth]
+    environment:
+      <<: *pg-client
+      DB: keycloak
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.0
+    profiles: [auth]
+    # Imports every realm JSON in keycloak/ on first start.
+    command: ['start-dev', '--import-realm']
+    environment:
+      KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_BOOTSTRAP_ADMIN_USERNAME:?}
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_BOOTSTRAP_ADMIN_PASSWORD:?}
+      KC_HOSTNAME: http://keycloak.pcc.localhost
+      KC_HOSTNAME_STRICT: 'false'
+      KC_HTTP_ENABLED: 'true'
+      KC_PROXY_HEADERS: xforwarded
+      # Sessions and realm keys persist in Postgres, so a rebuild doesn't force a re-login.
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/keycloak
+      KC_DB_USERNAME: ${POSTGRES_USER:?}
+      KC_DB_PASSWORD: ${POSTGRES_PASSWORD:?}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak-db-init:
+        condition: service_completed_successfully
+    volumes:
+      - ./keycloak:/opt/keycloak/data/import:ro
+    restart: unless-stopped
+
+  # Dev SMTP sink: SMTP on mailpit:1025, inbox UI at mailpit.pcc.localhost.
+  mailpit:
+    image: axllent/mailpit:v1.27
+    profiles: [auth]
+    environment:
+      MP_MAX_MESSAGES: '2000'
+    restart: unless-stopped
+
+  # --- obs: OTLP collector -> Tempo (traces) + Prometheus (metrics) -> Grafana --------------------
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.154.0
+    profiles: [obs]
+    command: ['--config=/etc/otelcol-contrib/config.yaml']
+    # OTLP in on host 4317 (gRPC) / 4318 (HTTP) for any project.
+    ports:
+      - '127.0.0.1:4317:4317'
+      - '127.0.0.1:4318:4318'
+    volumes:
+      - ./otel/config.yaml:/etc/otelcol-contrib/config.yaml:ro
+    depends_on:
+      - tempo
+    restart: unless-stopped
+
+  tempo:
+    image: grafana/tempo:3.0.0
+    profiles: [obs]
+    command: ['-config.file=/etc/tempo.yaml']
+    volumes:
+      - ./tempo/tempo.yaml:/etc/tempo.yaml:ro
+      - tempo-data:/var/tempo
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.5.4
+    profiles: [obs]
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:13.0.2
+    profiles: [obs]
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?}
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+    depends_on:
+      - prometheus
+      - tempo
+    restart: unless-stopped
+
+  # Per-container metrics, scraped by Prometheus.
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.55.1
+    profiles: [obs]
+    privileged: true
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    restart: unless-stopped
+
+  # Host metrics. Plain ro bind: WSL2 rejects rslave on /.
+  node-exporter:
+    image: prom/node-exporter:v1.11.1
+    profiles: [obs]
+    command:
+      - '--path.rootfs=/host'
+    volumes:
+      - /:/host:ro
+    restart: unless-stopped
+
+  # nvidia-smi GPU metrics on :9835. WSL2's nvidia-smi is mounted from /usr/lib/wsl.
+  gpu-exporter:
+    image: utkuozdemir/nvidia_gpu_exporter:1.4.1
+    profiles: [obs]
+    deploy: *gpu
+    volumes:
+      - /usr/lib/wsl:/usr/lib/wsl:ro
+    restart: unless-stopped
+
+  # --- ml -------------------------------------------------------------------------------------
+
+  mlflow-db-init:
+    <<: *db-init
+    profiles: [ml]
+    environment:
+      <<: *pg-client
+      DB: mlflow
+
+  # Experiment tracking at mlflow.pcc.localhost. No login.
+  mlflow:
+    build: mlflow
+    profiles: [ml]
+    command: mlflow server --host 0.0.0.0 --port 5000 --workers 1 --artifacts-destination /mlartifacts
+    environment:
+      MLFLOW_BACKEND_STORE_URI: postgresql+psycopg2://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@postgres:5432/mlflow
+      MLFLOW_DISABLE_TELEMETRY: 'true'
+      MLFLOW_SERVER_ALLOWED_HOSTS: mlflow.pcc.localhost
+      MLFLOW_SERVER_CORS_ALLOWED_ORIGINS: http://mlflow.pcc.localhost
+      # Background jobs for LLM evaluation: unused, and most of the memory.
+      MLFLOW_SERVER_ENABLE_JOB_EXECUTION: 'false'
+    volumes:
+      - mlflow-data:/mlartifacts
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mlflow-db-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # --- tools ----------------------------------------------------------------------------------
+
+  pgadmin:
+    image: dpage/pgadmin4:9.15
+    profiles: [tools]
+    # Pre-wired to the shared Postgres via servers.json (you supply the password on connect).
+    environment:
+      PGADMIN_DEFAULT_EMAIL: ${PGADMIN_EMAIL:?}
+      PGADMIN_DEFAULT_PASSWORD: ${PGADMIN_PASSWORD:?}
+      PGADMIN_DISABLE_POSTFIX: 'True'
+    volumes:
+      - pgadmin-data:/var/lib/pgadmin
+      - ./pgadmin/servers.json:/pgadmin4/servers.json:ro
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+  redisinsight:
+    image: redis/redisinsight:latest
+    profiles: [tools]
+    volumes:
+      - redisinsight-data:/data
+    depends_on:
+      - redis
+    restart: unless-stopped
+
+  portainer:
+    image: portainer/portainer-ce:lts
+    profiles: [tools]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - portainer-data:/data
+    restart: unless-stopped
+
+  searxng:
+    image: searxng/searxng:2026.6.16-502c820a2
+    profiles: [tools]
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    environment:
+      SEARXNG_BASE_URL: 'http://searxng.pcc.localhost/'
+      SEARXNG_SECRET: ${SEARXNG_SECRET:?}
+    restart: unless-stopped
+
+  ntfy:
+    image: binwiederhier/ntfy:v2.24.0
+    profiles: [tools]
+    command: serve
+    environment:
+      NTFY_BASE_URL: 'http://ntfy.pcc.localhost'
+      NTFY_BEHIND_PROXY: 'true'
+      NTFY_CACHE_FILE: '/var/lib/ntfy/cache.db'
+      NTFY_ATTACHMENT_CACHE_DIR: '/var/lib/ntfy/attachments'
+    volumes:
+      - ntfy-data:/var/lib/ntfy
+    restart: unless-stopped
+
+  # postgres-mcp (crystaldba), stdio transport kept alive by stdin_open. Claude Code connects per
+  # session with `docker exec -i devinfra-postgres-mcp-1 postgres-mcp`. No route, no host port.
+  postgres-mcp:
+    image: crystaldba/postgres-mcp:latest
+    profiles: [tools]
+    stdin_open: true
+    environment:
+      DATABASE_URI: postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@postgres:5432/${POSTGRES_DB:?}
+    depends_on:
+      postgres-ext-init:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
+  ollama-data:
+  qdrant-data:
+  tempo-data:
+  prometheus-data:
+  grafana-data:
+  mlflow-data:
+  pgadmin-data:
+  redisinsight-data:
+  portainer-data:
+  ntfy-data:

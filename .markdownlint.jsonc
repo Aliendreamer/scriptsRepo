@@ -1,0 +1,4 @@
+{
+  // Tables can't wrap; prose and code stay within 80 columns.
+  "MD013": { "tables": false }
+}

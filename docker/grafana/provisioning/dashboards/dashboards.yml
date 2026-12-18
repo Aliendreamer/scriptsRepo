@@ -1,0 +1,30 @@
+apiVersion: 1
+
+# Grafana file-provider dashboards, split by concern so they land in distinct folders (the file
+# provider scans its path recursively, so each provider gets its OWN subdir — no overlap, no
+# duplicate-uid loads). Each JSON references its Prometheus source via a `datasource` template
+# variable that auto-binds to the default Prometheus datasource (datasources.yaml).
+providers:
+  # App-specific dashboards for the DndMcpAICsharpFun host (.NET runtime, Qdrant, Ollama).
+  - name: dnd-mcp
+    orgId: 1
+    folder: 'DnD MCP'
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/provisioning/dashboards/dnd-mcp
+      foldersFromFilesStructure: false
+
+  # PCC / platform observability (Claude Code token usage, and future PCC infra dashboards).
+  - name: platform
+    orgId: 1
+    folder: 'Observability'
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/provisioning/dashboards/platform
+      foldersFromFilesStructure: false

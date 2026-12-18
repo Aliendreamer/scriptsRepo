@@ -1,0 +1,85 @@
+#!/usr/bin/env bash
+# Runs the shared dev stack from any directory.
+# Install once:  ln -s "$PWD/docker/devinfra" ~/.local/bin/devinfra
+#
+#   devinfra up                  core (proxy, postgres, redis) + COMPOSE_PROFILES from config.conf
+#   devinfra up ai obs           core + the ai and obs groups
+#   devinfra up qdrant grafana   core + single services (with what they depend on)
+#   devinfra stop obs            stop a group (or services); core keeps running
+#   devinfra restart ml | logs -f ai   restart or follow a group (or services)
+#   devinfra down                stop and remove everything (volumes are kept)
+#   devinfra ps | exec ollama sh | <any docker compose command>
+#
+# Groups: ai auth obs ml tools (see compose.yaml).
+# Users, passwords and default groups come from config.conf next to this script (git-ignored;
+# docker/README.md has the template). DEVINFRA_CONFIG=<file> uses another one.
+set -euo pipefail
+
+dir=$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")
+config=${DEVINFRA_CONFIG:-$dir/config.conf}
+compose=(docker compose --project-directory "$dir" -f "$dir/compose.yaml" --env-file "$config")
+groups=
+
+is_group() {
+  [[ -n $groups ]] || groups=" $("${compose[@]}" config --profiles | tr '\n' ' ') "
+  [[ $groups == *" $1 "* ]]
+}
+
+# Services a group adds on top of core. Profiles from config.conf are switched off here: an active
+# group must not look empty.
+group_services() {
+  comm -13 <(COMPOSE_PROFILES='' "${compose[@]}" config --services | sort) \
+    <(COMPOSE_PROFILES='' "${compose[@]}" --profile "$1" config --services | sort)
+}
+
+# Sets `args` to "$@" with each group name replaced by its services.
+expand_groups() {
+  args=()
+  for arg in "$@"; do
+    if [[ $arg != -* ]] && is_group "$arg"; then
+      mapfile -t -O "${#args[@]}" args < <(group_services "$arg")
+    else args+=("$arg"); fi
+  done
+}
+
+cmd=${1:-}
+[[ -n $cmd ]] && shift
+if [[ ! -f $config && ! $cmd =~ ^(|-h|--help|help)$ ]]; then
+  echo "devinfra: $config not found. Create it from the template in $dir/README.md." >&2
+  exit 1
+fi
+case $cmd in
+  up)
+    profiles=() services=() flags=()
+    for arg in "$@"; do
+      if [[ $arg == -* ]]; then flags+=("$arg")
+      elif is_group "$arg"; then profiles+=(--profile "$arg")
+      else services+=("$arg"); fi
+    done
+    if ((${#services[@]})); then
+      # A named service starts with only its dependencies, so bring core and any groups up first.
+      "${compose[@]}" "${profiles[@]}" up -d "${flags[@]}"
+      exec "${compose[@]}" up -d "${flags[@]}" "${services[@]}"
+    fi
+    exec "${compose[@]}" "${profiles[@]}" up -d "${flags[@]}"
+    ;;
+  stop | restart | logs)
+    expand_groups "$@"
+    # Never let a group that resolved to nothing turn into "every container".
+    if (($#)) && ! ((${#args[@]})); then
+      echo "devinfra: nothing to $cmd in: $*" >&2
+      exit 1
+    fi
+    exec "${compose[@]}" --profile '*' "$cmd" "${args[@]}"
+    ;;
+  down | ps | exec)
+    # Every profile, so containers of any group are seen.
+    exec "${compose[@]}" --profile '*' "$cmd" "$@"
+    ;;
+  '' | -h | --help | help)
+    sed -n '2,/^set /{/^#/s/^# \{0,1\}//p}' "${BASH_SOURCE[0]}"
+    ;;
+  *)
+    exec "${compose[@]}" "$cmd" "$@"
+    ;;
+esac
