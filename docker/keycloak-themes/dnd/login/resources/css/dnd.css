@@ -73,3 +73,26 @@ hr { border-color: var(--border); }
   #kc-header-wrapper, .dnd-title { font-size: 30px; }
   #kc-page-title { font-size: 22px; }
 }
+
+/* password show/hide input group */
+.pf-c-input-group, .input-group { background: transparent !important; display: flex; align-items: stretch; }
+.pf-c-input-group input, .pf-c-input-group .pf-c-form-control {
+  border-top-right-radius: 0 !important; border-bottom-right-radius: 0 !important; background: var(--surface-2) !important;
+}
+.pf-c-input-group .pf-c-button, .pf-c-input-group .pf-c-button.pf-m-control, .pf-c-button.pf-m-control {
+  background: var(--surface-2) !important; background-image: none !important; color: var(--text) !important;
+  border: 1px solid var(--border) !important; border-left: 0 !important; box-shadow: none !important;
+  border-radius: 0 7px 7px 0 !important; width: auto; padding: 8px 12px;
+}
+.pf-c-button.pf-m-control::before, .pf-c-button.pf-m-control::after { display: none !important; }
+.pf-c-button.pf-m-control:hover { background: var(--border) !important; }
+.pf-c-button.pf-m-control i, .pf-c-button.pf-m-control svg { color: var(--text); fill: currentColor; }
+
+/* form buttons spacing and secondary cancel */
+#kc-form-buttons > * { margin-top: 10px; }
+#kc-form-buttons > :first-child { margin-top: 0; }
+#kc-form-buttons button[name=cancel-aia], #kc-form-buttons .pf-m-secondary, #kc-form-buttons .btn-default,
+#kc-form-buttons input[name=cancel-aia] {
+  display: block; width: 100%; background: transparent !important; color: var(--text) !important;
+  border: 1px solid var(--border) !important; border-radius: 10px; font-weight: 600; padding: 8px 14px;
+}
