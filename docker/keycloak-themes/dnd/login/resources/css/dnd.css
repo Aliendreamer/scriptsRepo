@@ -1,0 +1,75 @@
+@font-face { font-family: "Grenze Gotisch"; src: url("../fonts/grenze-gotisch-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Alegreya Sans"; src: url("../fonts/alegreya-sans-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Alegreya Sans"; src: url("../fonts/alegreya-sans-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Alegreya Sans"; src: url("../fonts/alegreya-sans-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+
+:root {
+  --ink: #0E1018; --surface: #171A27; --surface-2: #20243A; --border: #2A2F48;
+  --arcane: #8B7CF6; --ember: #E8B65A; --hp: #E5484D; --muted: #8A90A6; --text: #E7E9F2;
+  --ring: 0 0 0 2px var(--ink), 0 0 0 4px var(--arcane);
+  color-scheme: dark;
+}
+
+html, body, .login-pf, .login-pf body {
+  background: radial-gradient(120% 80% at 50% -10%, rgba(232,182,90,.05), transparent 55%), var(--ink) !important;
+  color: var(--text);
+  font-family: "Alegreya Sans", system-ui, sans-serif;
+}
+.login-pf-page { padding-top: 32px; padding-left: 12px; padding-right: 12px; }
+.login-pf-page .card-pf, .card-pf {
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border); border-top: 1px solid var(--border);
+  border-radius: 14px; box-shadow: 0 18px 50px -28px rgba(0,0,0,.85);
+  max-width: 440px; width: 100%; margin: 0 auto; padding: 24px;
+}
+#kc-header-wrapper, .dnd-title {
+  font-family: "Grenze Gotisch", Georgia, serif; font-weight: 700; font-size: 38px;
+  color: var(--ember); text-align: center; text-transform: none; letter-spacing: 0; white-space: normal;
+}
+#kc-page-title { font-family: "Grenze Gotisch", Georgia, serif; font-weight: 700; color: var(--text); font-size: 26px; }
+label, .control-label, .pf-c-form__label { color: var(--text); font-weight: 500; }
+.subtitle, .required { color: var(--muted); }
+
+input[type=text], input[type=password], input[type=email], input:not([type]), select, textarea,
+.form-control, .pf-c-form-control {
+  font-family: inherit; font-size: 15px; color: var(--text) !important;
+  background: var(--surface-2) !important; border: 1px solid var(--border) !important;
+  border-radius: 7px; box-shadow: none; padding: 8px 10px; height: auto; width: 100%;
+}
+input::placeholder { color: var(--muted); }
+input:focus, select:focus, textarea:focus, .form-control:focus {
+  outline: none; border-color: var(--arcane) !important; box-shadow: var(--ring) !important;
+}
+
+.btn-primary, .pf-c-button.pf-m-primary, input[type=submit].btn-primary {
+  background: var(--arcane) !important; border: 1px solid transparent !important; color: #0E1018 !important;
+  border-radius: 10px; font-weight: 700; font-family: inherit; padding: 8px 14px; width: 100%;
+  background-image: none !important;
+}
+.btn-primary:hover, .pf-c-button.pf-m-primary:hover { filter: brightness(1.12); }
+.btn-primary:focus-visible, .btn-default:focus-visible, a:focus-visible { outline: none; box-shadow: var(--ring); }
+.btn-default, .btn-secondary {
+  background: transparent !important; color: var(--arcane) !important; border: 1px solid var(--border) !important; border-radius: 10px;
+}
+
+a, a:visited { color: var(--ember); text-decoration: none; }
+a:hover, a:focus { color: var(--ember); text-decoration: underline; }
+
+.alert, .pf-c-alert {
+  background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 7px;
+}
+.alert-error, .pf-c-alert.pf-m-danger { border-color: var(--hp); background: rgba(229,72,77,.12); }
+.alert-error .pf-c-alert__title, .alert-error span, .kc-feedback-text, .pf-m-danger .pf-c-alert__title { color: var(--hp); }
+.alert-success, .pf-c-alert.pf-m-success { border-color: #3DD68C; }
+.alert-warning, .pf-c-alert.pf-m-warning { border-color: var(--ember); }
+.has-error .form-control, input[aria-invalid=true] { border-color: var(--hp) !important; }
+#input-error, .pf-c-form__helper-text.pf-m-error { color: var(--hp); }
+
+#kc-info, #kc-info-wrapper, #kc-registration, .kc-login-tooltip .kc-tooltip-text { color: var(--muted); }
+hr { border-color: var(--border); }
+
+@media (max-width: 480px) {
+  .card-pf { padding: 16px; }
+  #kc-header-wrapper, .dnd-title { font-size: 30px; }
+  #kc-page-title { font-size: 22px; }
+}
