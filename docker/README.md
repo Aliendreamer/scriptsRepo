@@ -112,7 +112,7 @@ a group (a Compose profile):
 
 | Group   | Services                                                                          |
 | ------- | --------------------------------------------------------------------------------- |
-| `ai`    | ollama, qdrant, mineru                                                            |
+| `ai`    | ollama, qdrant                                                                    |
 | `auth`  | keycloak, mailpit                                                                 |
 | `obs`   | otel-collector, tempo, prometheus, grafana, cadvisor, node-exporter, gpu-exporter |
 | `ml`    | mlflow                                                                            |
@@ -220,7 +220,6 @@ Nothing to join. Use the **host** column below.
 | MLflow        | `http://mlflow:5000`                 | `http://mlflow.pcc.localhost`     |
 | SearXNG       | `http://searxng:8080`                | `http://searxng.pcc.localhost`    |
 | ntfy          | `http://ntfy:80`                     | `http://ntfy.pcc.localhost`       |
-| MinerU        | `http://mineru:8000`                 | not published                     |
 
 Postgres login: `POSTGRES_USER` / `POSTGRES_PASSWORD` from `config.conf`. With
 the template values:
@@ -270,7 +269,7 @@ Or call `http://127.0.0.1` with a `Host: ollama.pcc.localhost` header.
 ### Moving PersonalCommandCenter onto it
 
 1. In PCC's `docker-compose.yml`, delete the services now in this stack (proxy,
-   postgres and its init jobs, redis, keycloak, ollama, qdrant, mineru,
+   postgres and its init jobs, redis, keycloak, ollama, qdrant,
    observability, mlflow, tools) and their volumes.
 2. Add the `devinfra` external network as in 2a. Keep core-api, web,
    token-proxy, home-assistant and radicale.

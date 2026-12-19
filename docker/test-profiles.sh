@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 core="postgres postgres-ext-init proxy redis"
-ai="mineru ollama qdrant"
+ai="ollama qdrant"
 auth="keycloak keycloak-db-init mailpit"
 obs="cadvisor gpu-exporter grafana node-exporter otel-collector prometheus tempo"
 ml="mlflow mlflow-db-init"
@@ -138,7 +138,7 @@ wrapper() {
 wrapper "up groups" "--profile ai --profile obs up -d" up ai obs
 wrapper "up services" $'--profile obs up -d\nup -d qdrant' up obs qdrant
 wrapper "up passes flags" "--profile obs up -d --build" up --build obs
-wrapper "stop active group" "--profile * stop mineru ollama qdrant" stop ai
+wrapper "stop active group" "--profile * stop ollama qdrant" stop ai
 wrapper "stop group + service" "--profile * stop keycloak keycloak-db-init mailpit redis" stop auth redis
 wrapper "restart group" "--profile * restart mlflow mlflow-db-init" restart ml
 wrapper "logs group" "--profile * logs -f mlflow mlflow-db-init" logs -f ml
