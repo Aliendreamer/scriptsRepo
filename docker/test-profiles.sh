@@ -33,7 +33,6 @@ GRAFANA_ADMIN_PASSWORD=p_test
 PGADMIN_EMAIL=e_test@example.com
 PGADMIN_PASSWORD=p_test
 SEARXNG_SECRET=p_test
-DND_APP_PASSWORD=p_test
 CONF
 export DEVINFRA_CONFIG=$tmp/test.conf
 

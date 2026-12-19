@@ -55,7 +55,6 @@ Without `config.conf`, `devinfra` stops and points back here.
 | `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD` | Grafana admin |
 | `PGADMIN_EMAIL`, `PGADMIN_PASSWORD` | pgAdmin login |
 | `SEARXNG_SECRET` | SearXNG secret key |
-| `DND_APP_PASSWORD` | Password of the `dnd_app` Postgres login (`dnd-app-role-init`); same as the DndMcpAICsharpFun `.env`. Empty = that job fails |
 
 ### Template
 
@@ -87,7 +86,6 @@ PGADMIN_PASSWORD=admin
 SEARXNG_SECRET=pcc-dev-searxng-secret
 
 # Password for the D&D companion's dnd_app Postgres login (group dnd). Fill in; never commit.
-DND_APP_PASSWORD=
 ```
 
 The rest of this README uses these values (`pcc` / `pcc-dev`) in examples.
@@ -250,8 +248,8 @@ devinfra up proxy postgres postgres-ext-init dnd-app-role-init qdrant ollama key
 ```
 
 `dnd-app-role-init` creates the non-owner `dnd_app` login the app connects as, so
-Postgres row-level security applies. It needs `DND_APP_PASSWORD` in `config.conf`
-(same value as the app's `.env`) and skips quietly until the `dnd` database exists.
+Postgres row-level security applies. It uses the Postgres password (the app does the same
+unless it sets its own) and skips quietly until the `dnd` database exists.
 
 The Dnd realm is imported on Keycloak's first start. On an existing Keycloak run
 `keycloak/apply-dnd-realm.sh` once: it sets the service account, mail, the
