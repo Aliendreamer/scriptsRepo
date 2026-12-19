@@ -259,9 +259,10 @@ the container name (default `devinfra-keycloak-1`).
 
 ### Keycloak from a container
 
-On devinfra, the proxy binds `127.0.0.1` only, so `host-gateway` does not reach it.
-Containers on the `devinfra` network should use `http://keycloak:8080` as the
-backchannel instead.
+On devinfra, the proxy's host ports bind `127.0.0.1` only, so `host-gateway` does not
+reach it. The proxy answers every `*.pcc.localhost` name as a network alias on `devinfra`,
+so containers on that network use those names directly (for example the backchannel
+`http://keycloak.pcc.localhost`) and need no `extra_hosts`.
 
 Tokens carry the issuer `http://keycloak.pcc.localhost/realms/<Realm>`, and the
 API must fetch keys from that same URL. Inside a container that hostname points
