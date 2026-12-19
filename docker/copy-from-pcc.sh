@@ -48,7 +48,7 @@ for pair in "${PAIRS[@]}"; do
   echo "== $src -> $dst"
   echo "before:"
   docker run --rm -v "$src:/from:ro" -v "$dst:/to" alpine sh -c 'du -sh /from /to'
-  docker run --rm -v "$src:/from:ro" -v "$dst:/to" alpine cp -a /from/. /to/
+  docker run --rm -v "$src:/from:ro" -v "$dst:/to" debian:stable-slim cp -a --sparse=always /from/. /to/
   echo "after:"
   docker run --rm -v "$src:/from:ro" -v "$dst:/to" alpine sh -c 'du -sh /from /to'
 done
