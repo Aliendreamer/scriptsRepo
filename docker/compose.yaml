@@ -2,7 +2,7 @@
 #
 # Core services (no profile) always start: proxy, postgres, redis.
 # Everything else is grouped into profiles, so only what you need runs:
-#   ai     ollama, qdrant, mineru
+#   ai     ollama, qdrant
 #   auth   keycloak, mailpit
 #   obs    otel-collector, tempo, prometheus, grafana, cadvisor, node-exporter, gpu-exporter
 #   ml     mlflow
@@ -146,18 +146,6 @@ services:
     # REST at qdrant.pcc.localhost; gRPC 6334 on the devinfra network only.
     volumes:
       - qdrant-data:/qdrant/storage
-    restart: unless-stopped
-
-  # MinerU PDF structure parser (pipeline + OCR). Reached at http://mineru:8000 on the devinfra
-  # network. Shares the GPU with ollama.
-  mineru:
-    build: mineru
-    profiles: [ai]
-    deploy: *gpu
-    ipc: host
-    shm_size: '8gb'
-    environment:
-      MINERU_MODEL_SOURCE: local
     restart: unless-stopped
 
   # --- auth -----------------------------------------------------------------------------------
