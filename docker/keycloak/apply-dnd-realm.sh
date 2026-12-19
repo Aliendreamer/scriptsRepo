@@ -6,14 +6,14 @@
 #     (the companion app manages users through Keycloak's admin API with it)
 #   - the realm sends mail through Mailpit (mailpit:1025); swap for Resend later by changing smtpServer
 #   - password reset is allowed
-#   - the user profile has username and email only (dnd-user-profile.json)
+#   - the user profile has username and email only (keycloak-config/dnd-user-profile.json)
 #   - login and email pages use the `dnd` theme (mounted from keycloak-themes/dnd); other realms are untouched
 # Usage: docker/keycloak/apply-dnd-realm.sh   (with the stack running; KEYCLOAK_CONTAINER overrides the container)
 set -euo pipefail
 
 container="${KEYCLOAK_CONTAINER:-devinfra-keycloak-1}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-profile="$here/dnd-user-profile.json"
+profile="$here/../keycloak-config/dnd-user-profile.json"
 
 docker exec -i "$container" bash -s <<'IN_CONTAINER'
 set -euo pipefail
