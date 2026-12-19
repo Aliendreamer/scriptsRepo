@@ -17,8 +17,7 @@
           "user"
         ],
         "edit": [
-          "admin",
-          "user"
+          "admin"
         ]
       },
       "multivalued": false
@@ -38,8 +37,7 @@
           "user"
         ],
         "edit": [
-          "admin",
-          "user"
+          "admin"
         ]
       },
       "multivalued": false

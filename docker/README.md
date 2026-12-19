@@ -85,7 +85,6 @@ PGADMIN_PASSWORD=admin
 # SearXNG secret key (overrides secret_key in searxng/settings.yml).
 SEARXNG_SECRET=pcc-dev-searxng-secret
 
-# Password for the D&D companion's dnd_app Postgres login (group dnd). Fill in; never commit.
 ```
 
 The rest of this README uses these values (`pcc` / `pcc-dev`) in examples.
@@ -114,7 +113,7 @@ a group (a Compose profile):
 
 | Group   | Services                                                                          |
 | ------- | --------------------------------------------------------------------------------- |
-| `ai`    | ollama, qdrant, mineru                                                            |
+| `ai`    | ollama, qdrant                                                                    |
 | `auth`  | keycloak, mailpit                                                                 |
 | `obs`   | otel-collector, tempo, prometheus, grafana, cadvisor, node-exporter, gpu-exporter |
 | `ml`    | mlflow                                                                            |
@@ -248,7 +247,9 @@ devinfra up proxy postgres postgres-ext-init dnd-app-role-init qdrant ollama key
 
 `dnd-app-role-init` creates the non-owner `dnd_app` login the app connects as, so
 Postgres row-level security applies. It uses the Postgres password (the app does the same
-unless it sets its own) and skips quietly until the `dnd` database exists.
+unless it sets its own) and skips quietly until the `dnd` database exists. On a
+brand-new stack the app's first start creates that database, so run
+`devinfra up dnd-app-role-init` again after the app has started once.
 
 The Dnd realm is imported on Keycloak's first start. On an existing Keycloak run
 `keycloak/apply-dnd-realm.sh` once: it sets the service account, mail, the
@@ -257,6 +258,10 @@ username-and-email user profile and the `dnd` login/email theme (mounted from
 the container name (default `devinfra-keycloak-1`).
 
 ### Keycloak from a container
+
+On devinfra, the proxy binds `127.0.0.1` only, so `host-gateway` does not reach it.
+Containers on the `devinfra` network should use `http://keycloak:8080` as the
+backchannel instead.
 
 Tokens carry the issuer `http://keycloak.pcc.localhost/realms/<Realm>`, and the
 API must fetch keys from that same URL. Inside a container that hostname points
