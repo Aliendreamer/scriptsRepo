@@ -73,6 +73,28 @@ services:
       - ./traefik:/etc/traefik/dynamic:ro
     extra_hosts:
       - 'host.docker.internal:host-gateway'
+    # The host ports bind 127.0.0.1 only, so containers reach Traefik by these names on the devinfra
+    # network instead of host-gateway (e.g. a backchannel to http://keycloak.pcc.localhost).
+    networks:
+      default:
+        aliases:
+          - app.pcc.localhost
+          - controlcenter.pcc.localhost
+          - grafana.pcc.localhost
+          - ha.pcc.localhost
+          - keycloak.pcc.localhost
+          - langfuse.pcc.localhost
+          - mailpit.pcc.localhost
+          - mlflow.pcc.localhost
+          - ntfy.pcc.localhost
+          - ollama.pcc.localhost
+          - pgadmin.pcc.localhost
+          - portainer.pcc.localhost
+          - prometheus.pcc.localhost
+          - qdrant.pcc.localhost
+          - redisinsight.pcc.localhost
+          - searxng.pcc.localhost
+          - tempo.pcc.localhost
     restart: unless-stopped
 
   postgres:
