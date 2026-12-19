@@ -1,7 +1,8 @@
+<#assign setsPassword = (requiredActions![])?seq_contains("UPDATE_PASSWORD")>
 DnD Companion
 
-An account was created for you. Set your password to sign in.
+<#if setsPassword>An account was created for you. Set your password to sign in.<#else>Finish setting up your DnD Companion account.</#if>
 
-Set your password: ${link}
+<#if setsPassword>Set your password<#else>Continue</#if>: ${link}
 
 This link expires in ${linkExpirationFormatter(linkExpiration)}. If you did not expect this email, you can ignore it.

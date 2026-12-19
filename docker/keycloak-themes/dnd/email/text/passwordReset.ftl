@@ -1,6 +1,6 @@
 DnD Companion
 
-Someone asked to reset the password for your account. Use the button below to choose a new one.
+Someone asked to reset the password for your account. Use the link below to choose a new one.
 
 Reset your password: ${link}
 
