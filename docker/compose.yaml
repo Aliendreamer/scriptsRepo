@@ -80,6 +80,7 @@ services:
         aliases:
           - app.pcc.localhost
           - controlcenter.pcc.localhost
+          - dnd.pcc.localhost
           - grafana.pcc.localhost
           - ha.pcc.localhost
           - keycloak.pcc.localhost

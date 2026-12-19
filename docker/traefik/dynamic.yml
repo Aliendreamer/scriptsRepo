@@ -14,6 +14,11 @@ http:
       rule: 'Host(`controlcenter.pcc.localhost`)'
       entryPoints: ['web']
       service: controlcenter
+    # D&D companion (DndMcpAICsharpFun project stack).
+    dnd:
+      rule: 'Host(`dnd.pcc.localhost`)'
+      entryPoints: ['web']
+      service: dnd
     keycloak:
       rule: 'Host(`keycloak.pcc.localhost`)'
       entryPoints: ['web']
@@ -83,6 +88,10 @@ http:
       loadBalancer:
         servers:
           - url: 'http://controlcenter-frontend:3000'
+    dnd:
+      loadBalancer:
+        servers:
+          - url: 'http://dndmcpaicsharpfun-app-1:5101'
     keycloak:
       loadBalancer:
         servers:

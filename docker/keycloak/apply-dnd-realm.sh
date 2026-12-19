@@ -23,6 +23,11 @@ $kc config credentials --server http://localhost:8080 --realm master \
 
 client_id=$($kc get clients -r Dnd -q clientId=dnd-web --fields id --format csv --noquotes)
 $kc update "clients/$client_id" -r Dnd -s serviceAccountsEnabled=true
+# Sign-in/out and return addresses: localhost:5101 and the Traefik route dnd.pcc.localhost (full lists, so re-runs change nothing).
+$kc update "clients/$client_id" -r Dnd \
+  -s 'redirectUris=["http://localhost:5101/signin-oidc","http://localhost:5101/","http://dnd.pcc.localhost/signin-oidc","http://dnd.pcc.localhost/"]' \
+  -s 'webOrigins=["http://localhost:5101","http://dnd.pcc.localhost"]' \
+  -s 'attributes."post.logout.redirect.uris"=http://localhost:5101/signout-callback-oidc##http://localhost:5101/##http://dnd.pcc.localhost/signout-callback-oidc##http://dnd.pcc.localhost/'
 
 sa_user=$($kc get "clients/$client_id/service-account-user" -r Dnd --fields id --format csv --noquotes)
 $kc add-roles -r Dnd --uid "$sa_user" --cclientid realm-management \
@@ -43,4 +48,4 @@ $kc config credentials --server http://localhost:8080 --realm master \
   --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" >/dev/null
 $kc update users/profile -r Dnd -f -' <"$profile"
 
-echo "Dnd realm: dnd-web service account + realm-management roles, SMTP -> mailpit:1025, reset password on, dnd theme, username+email profile."
+echo "Dnd realm: dnd-web service account + realm-management roles, SMTP -> mailpit:1025, reset password on, client URIs incl. dnd.pcc.localhost, dnd theme, username+email profile."
