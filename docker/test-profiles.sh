@@ -9,6 +9,7 @@ cd "$(dirname "$0")"
 core="postgres postgres-ext-init proxy redis"
 ai="mineru ollama qdrant"
 auth="keycloak keycloak-db-init mailpit"
+dnd="dnd-app-role-init"
 obs="cadvisor gpu-exporter grafana node-exporter otel-collector prometheus tempo"
 ml="mlflow mlflow-db-init"
 tools="ntfy pgadmin portainer postgres-mcp redisinsight searxng"
@@ -32,6 +33,7 @@ GRAFANA_ADMIN_PASSWORD=p_test
 PGADMIN_EMAIL=e_test@example.com
 PGADMIN_PASSWORD=p_test
 SEARXNG_SECRET=p_test
+DND_APP_PASSWORD=p_test
 CONF
 export DEVINFRA_CONFIG=$tmp/test.conf
 
@@ -62,10 +64,11 @@ expect() {
 expect "core only" "$core"
 expect "ai" "$core $ai" --profile ai
 expect "auth" "$core $auth" --profile auth
+expect "dnd" "$core $dnd" --profile dnd
 expect "obs" "$core $obs" --profile obs
 expect "ml" "$core $ml" --profile ml
 expect "tools" "$core $tools" --profile tools
-expect "all" "$core $ai $auth $obs $ml $tools" --profile '*'
+expect "all" "$core $ai $auth $dnd $obs $ml $tools" --profile '*'
 
 # Naming a service activates its profile and pulls in what it depends on.
 expect "targeted: qdrant" "qdrant" -- qdrant

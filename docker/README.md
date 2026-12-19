@@ -55,6 +55,7 @@ Without `config.conf`, `devinfra` stops and points back here.
 | `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD` | Grafana admin |
 | `PGADMIN_EMAIL`, `PGADMIN_PASSWORD` | pgAdmin login |
 | `SEARXNG_SECRET` | SearXNG secret key |
+| `DND_APP_PASSWORD` | Password of the `dnd_app` Postgres login (`dnd-app-role-init`); same as the DndMcpAICsharpFun `.env`. Empty = that job fails |
 
 ### Template
 
@@ -84,6 +85,9 @@ PGADMIN_PASSWORD=admin
 
 # SearXNG secret key (overrides secret_key in searxng/settings.yml).
 SEARXNG_SECRET=pcc-dev-searxng-secret
+
+# Password for the D&D companion's dnd_app Postgres login (group dnd). Fill in; never commit.
+DND_APP_PASSWORD=
 ```
 
 The rest of this README uses these values (`pcc` / `pcc-dev`) in examples.
@@ -117,6 +121,7 @@ a group (a Compose profile):
 | `obs`   | otel-collector, tempo, prometheus, grafana, cadvisor, node-exporter, gpu-exporter |
 | `ml`    | mlflow                                                                            |
 | `tools` | pgadmin, redisinsight, portainer, searxng, ntfy, postgres-mcp                     |
+| `dnd`   | dnd-app-role-init (the D&D companion's `dnd_app` Postgres login)                  |
 
 ```bash
 devinfra up                 # core + the groups in COMPOSE_PROFILES (config.conf)
@@ -235,6 +240,24 @@ URL     postgresql://pcc:pcc-dev@localhost:5432/myapp
 ```bash
 devinfra exec postgres psql -U pcc -c "CREATE DATABASE myapp"
 ```
+
+### DnD companion
+
+Start what the DndMcpAICsharpFun app needs, and only that:
+
+```bash
+devinfra up proxy postgres postgres-ext-init dnd-app-role-init qdrant ollama keycloak-db-init keycloak mailpit searxng
+```
+
+`dnd-app-role-init` creates the non-owner `dnd_app` login the app connects as, so
+Postgres row-level security applies. It needs `DND_APP_PASSWORD` in `config.conf`
+(same value as the app's `.env`) and skips quietly until the `dnd` database exists.
+
+The Dnd realm is imported on Keycloak's first start. On an existing Keycloak run
+`keycloak/apply-dnd-realm.sh` once: it sets the service account, mail, the
+username-and-email user profile and the `dnd` login/email theme (mounted from
+`keycloak-themes/dnd`). It is safe to run again; `KEYCLOAK_CONTAINER` overrides
+the container name (default `devinfra-keycloak-1`).
 
 ### Keycloak from a container
 
