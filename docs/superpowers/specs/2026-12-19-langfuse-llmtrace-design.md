@@ -64,7 +64,9 @@ Reuses the shared Postgres (database `langfuse`) and Redis (key prefix
 
 **First start** (`LANGFUSE_INIT_*` on web): organisation `devinfra`, project
 `devinfra`, the user and the project keys from `config.conf`. Project
-retention 30 days (`LANGFUSE_INIT_PROJECT_RETENTION=30`, owner's choice).
+retention: owner chose 30 days, but Langfuse docs list retention as an
+Enterprise feature when self-hosted, so it is left unset (kept until deleted);
+reported to the owner.
 
 **Collector** (`otel-collector`, now in profiles `obs` and `llmtrace`):
 

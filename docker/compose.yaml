@@ -8,6 +8,7 @@
 #   ml     mlflow
 #   tools  pgadmin, redisinsight, portainer, searxng, ntfy, postgres-mcp
 #   dnd    dnd-app-role-init (the D&D companion's non-owner Postgres login)
+#   llmtrace  langfuse (web, worker), clickhouse, seaweedfs, + otel-collector
 #
 #   docker compose up -d                              # core only
 #   docker compose --profile ai --profile auth up -d  # core + ai + auth
@@ -34,6 +35,39 @@ x-pg-client: &pg-client
   PGUSER: ${POSTGRES_USER:?}
   PGPASSWORD: ${POSTGRES_PASSWORD:?}
   PGDATABASE: ${POSTGRES_DB:?}
+
+# Shared by langfuse-web and langfuse-worker. Postgres and Redis are the shared ones; ClickHouse
+# and SeaweedFS (S3-style event storage) belong to the llmtrace group.
+x-langfuse-env: &langfuse-env
+  DATABASE_URL: postgresql://${POSTGRES_USER:?}:${POSTGRES_PASSWORD:?}@postgres:5432/langfuse
+  SALT: ${LANGFUSE_SALT:?}
+  ENCRYPTION_KEY: ${LANGFUSE_ENCRYPTION_KEY:?}
+  NEXTAUTH_URL: http://langfuse.pcc.localhost
+  TELEMETRY_ENABLED: 'false'
+  CLICKHOUSE_URL: http://clickhouse:8123
+  CLICKHOUSE_MIGRATION_URL: clickhouse://clickhouse:9000
+  CLICKHOUSE_USER: clickhouse
+  CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?}
+  CLICKHOUSE_CLUSTER_ENABLED: 'false'
+  REDIS_CONNECTION_STRING: redis://redis:6379
+  REDIS_KEY_PREFIX: 'langfuse:'
+  LANGFUSE_S3_EVENT_UPLOAD_BUCKET: langfuse
+  LANGFUSE_S3_EVENT_UPLOAD_REGION: us-east-1
+  LANGFUSE_S3_EVENT_UPLOAD_ENDPOINT: http://seaweedfs:8333
+  LANGFUSE_S3_EVENT_UPLOAD_ACCESS_KEY_ID: ${SEAWEEDFS_ACCESS_KEY:?}
+  LANGFUSE_S3_EVENT_UPLOAD_SECRET_ACCESS_KEY: ${SEAWEEDFS_SECRET_KEY:?}
+  LANGFUSE_S3_EVENT_UPLOAD_FORCE_PATH_STYLE: 'true'
+  LANGFUSE_S3_EVENT_UPLOAD_PREFIX: events/
+
+x-langfuse-depends: &langfuse-depends
+  langfuse-db-init:
+    condition: service_completed_successfully
+  seaweedfs-init:
+    condition: service_completed_successfully
+  clickhouse:
+    condition: service_healthy
+  redis:
+    condition: service_started
 
 # One-shot: create database $DB in the shared Postgres if missing (idempotent; initdb hooks only
 # fire on an empty volume, so this also covers existing volumes).
@@ -245,16 +279,21 @@ services:
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.154.0
-    profiles: [obs]
+    # Also in llmtrace: it feeds Langfuse. Tempo is only waited for when obs runs.
+    profiles: [obs, llmtrace]
     command: ['--config=/etc/otelcol-contrib/config.yaml']
     # OTLP in on host 4317 (gRPC) / 4318 (HTTP) for any project.
     ports:
       - '127.0.0.1:4317:4317'
       - '127.0.0.1:4318:4318'
+    environment:
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?}
     volumes:
       - ./otel/config.yaml:/etc/otelcol-contrib/config.yaml:ro
     depends_on:
-      - tempo
+      tempo:
+        condition: service_started
+        required: false
     restart: unless-stopped
 
   tempo:
@@ -354,6 +393,106 @@ services:
         condition: service_completed_successfully
     restart: unless-stopped
 
+  # --- llmtrace: Langfuse (LLM traces from the collector) ------------------------------------
+
+  langfuse-db-init:
+    <<: *db-init
+    profiles: [llmtrace]
+    environment:
+      <<: *pg-client
+      DB: langfuse
+
+  # Trace database. Not published; reached as clickhouse:8123 (HTTP) / :9000 (native).
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.8.69.10
+    profiles: [llmtrace]
+    user: '101:101'
+    environment:
+      CLICKHOUSE_DB: default
+      CLICKHOUSE_USER: clickhouse
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:?}
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+    healthcheck:
+      test: ['CMD-SHELL', 'wget --no-verbose --tries=1 --spider http://localhost:8123/ping || exit 1']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # S3-style store where Langfuse parks raw events before the worker writes them to ClickHouse.
+  # Credentials come from config.conf: the start command writes them into SeaweedFS's S3 config,
+  # so the gateway never runs open. Not published.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.58
+    profiles: [llmtrace]
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - >
+        printf '{"identities":[{"name":"langfuse","credentials":[{"accessKey":"%s","secretKey":"%s"}],
+        "actions":["Admin","Read","Write","List","Tagging"]}]}' "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY"
+        > /tmp/s3.json && exec weed server -dir=/data -s3 -s3.config=/tmp/s3.json
+    environment:
+      S3_ACCESS_KEY: ${SEAWEEDFS_ACCESS_KEY:?}
+      S3_SECRET_KEY: ${SEAWEEDFS_SECRET_KEY:?}
+    volumes:
+      - seaweedfs-data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'nc -z 127.0.0.1 8333']
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # One-shot: create the `langfuse` bucket if missing. `weed shell` exits 0 even when a command
+  # fails, so the job lists the buckets again and fails unless `langfuse` is there.
+  seaweedfs-init:
+    image: chrislusf/seaweedfs:4.58
+    profiles: [llmtrace]
+    entrypoint: ['/bin/sh', '-c']
+    command:
+      - >
+        has_bucket() { echo s3.bucket.list | weed shell -master=seaweedfs:9333 -filer=seaweedfs:8888
+        | grep -qw langfuse; };
+        has_bucket || { echo 's3.bucket.create -name langfuse'
+        | weed shell -master=seaweedfs:9333 -filer=seaweedfs:8888; has_bucket; }
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+    restart: 'no'
+
+  # UI + API at langfuse.pcc.localhost. First start creates the login, organisation `devinfra`,
+  # project `devinfra` and its API keys from config.conf.
+  langfuse-web:
+    image: langfuse/langfuse:4.101.0
+    profiles: [llmtrace]
+    environment:
+      <<: *langfuse-env
+      NEXTAUTH_SECRET: ${LANGFUSE_NEXTAUTH_SECRET:?}
+      LANGFUSE_INIT_ORG_ID: devinfra
+      LANGFUSE_INIT_ORG_NAME: devinfra
+      LANGFUSE_INIT_PROJECT_ID: devinfra
+      LANGFUSE_INIT_PROJECT_NAME: devinfra
+      LANGFUSE_INIT_PROJECT_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:?}
+      LANGFUSE_INIT_PROJECT_SECRET_KEY: ${LANGFUSE_SECRET_KEY:?}
+      LANGFUSE_INIT_USER_EMAIL: ${LANGFUSE_INIT_USER_EMAIL:?}
+      LANGFUSE_INIT_USER_NAME: Owner
+      LANGFUSE_INIT_USER_PASSWORD: ${LANGFUSE_INIT_USER_PASSWORD:?}
+    depends_on: *langfuse-depends
+    restart: unless-stopped
+
+  # Moves events from SeaweedFS into ClickHouse.
+  langfuse-worker:
+    image: langfuse/langfuse-worker:4.101.0
+    profiles: [llmtrace]
+    environment: *langfuse-env
+    depends_on: *langfuse-depends
+    restart: unless-stopped
+
   # --- tools ----------------------------------------------------------------------------------
 
   pgadmin:
@@ -437,3 +576,5 @@ volumes:
   redisinsight-data:
   portainer-data:
   ntfy-data:
+  clickhouse-data:
+  seaweedfs-data:

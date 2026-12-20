@@ -75,6 +75,10 @@ http:
       rule: 'Host(`tempo.pcc.localhost`)'
       entryPoints: ['web']
       service: tempo
+    langfuse:
+      rule: 'Host(`langfuse.pcc.localhost`)'
+      entryPoints: ['web']
+      service: langfuse
     mlflow:
       rule: 'Host(`mlflow.pcc.localhost`)'
       entryPoints: ['web']
@@ -144,6 +148,10 @@ http:
       loadBalancer:
         servers:
           - url: 'http://tempo:3200'
+    langfuse:
+      loadBalancer:
+        servers:
+          - url: 'http://langfuse-web:3000'
     mlflow:
       loadBalancer:
         servers:

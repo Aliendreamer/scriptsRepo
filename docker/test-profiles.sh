@@ -13,6 +13,7 @@ dnd="dnd-app-role-init"
 obs="cadvisor gpu-exporter grafana node-exporter otel-collector prometheus tempo"
 ml="mlflow mlflow-db-init"
 tools="ntfy pgadmin portainer postgres-mcp redisinsight searxng"
+llmtrace="clickhouse langfuse-db-init langfuse-web langfuse-worker otel-collector seaweedfs seaweedfs-init"
 
 failures=0
 
@@ -33,6 +34,16 @@ GRAFANA_ADMIN_PASSWORD=p_test
 PGADMIN_EMAIL=e_test@example.com
 PGADMIN_PASSWORD=p_test
 SEARXNG_SECRET=p_test
+LANGFUSE_INIT_USER_EMAIL=e_test@example.com
+LANGFUSE_INIT_USER_PASSWORD=p_test
+LANGFUSE_PUBLIC_KEY=pk-lf-p_test
+LANGFUSE_SECRET_KEY=sk-lf-p_test
+LANGFUSE_NEXTAUTH_SECRET=p_test
+LANGFUSE_SALT=p_test
+LANGFUSE_ENCRYPTION_KEY=p_test
+CLICKHOUSE_PASSWORD=p_test
+SEAWEEDFS_ACCESS_KEY=u_test
+SEAWEEDFS_SECRET_KEY=p_test
 CONF
 export DEVINFRA_CONFIG=$tmp/test.conf
 
@@ -67,12 +78,15 @@ expect "dnd" "$core $dnd" --profile dnd
 expect "obs" "$core $obs" --profile obs
 expect "ml" "$core $ml" --profile ml
 expect "tools" "$core $tools" --profile tools
-expect "all" "$core $ai $auth $dnd $obs $ml $tools" --profile '*'
+expect "llmtrace" "$core $llmtrace" --profile llmtrace
+expect "all" "$core $ai $auth $dnd $obs $ml $tools $llmtrace" --profile '*'
 
 # Naming a service activates its profile and pulls in what it depends on.
 expect "targeted: qdrant" "qdrant" -- qdrant
 expect "targeted: grafana" "grafana prometheus tempo" -- grafana
 expect "targeted: keycloak" "postgres keycloak-db-init keycloak" -- keycloak
+expect "targeted: langfuse-web" \
+  "clickhouse langfuse-db-init langfuse-web postgres redis seaweedfs seaweedfs-init" -- langfuse-web
 
 # Fixed project and network name, so projects can join the stack as an external network.
 names=$(dc config --format json |
@@ -96,13 +110,74 @@ check() {
 # Every user and password expands from the config file: no built-in one is left.
 dc --profile '*' config --format json >"$tmp/resolved.json"
 no_builtin_credentials() {
-  ! grep -Eq 'pcc-dev|pcc-grafana-dev|admin@pcc\.dev|"admin"|[^.a-z_]pcc[^.a-z_]' "$tmp/resolved.json"
+  ! grep -Eq 'pcc-dev|pcc-grafana-dev|admin@pcc\.dev|"admin"|[^.a-z_]pcc[^.a-z_]|mysalt|mysecret|miniosecret|seaweedfssecret|myredissecret|PASSWORD": "clickhouse"|0{64}' "$tmp/resolved.json"
 }
 uses_config_values() {
   [[ $(grep -o 'u_test' "$tmp/resolved.json" | wc -l) -ge 6 && $(grep -c 'p_test' "$tmp/resolved.json") -ge 6 ]]
 }
 check "no user or password built into compose.yaml" no_builtin_credentials
 check "users and passwords expand from config.conf" uses_config_values
+# Langfuse starts only after its database and bucket exist and ClickHouse is healthy.
+langfuse_waits_for_storage() {
+  python3 - "$tmp/resolved.json" <<'PY'
+import json, sys
+d = json.load(open(sys.argv[1]))["services"]["langfuse-web"]["depends_on"]
+want = {"langfuse-db-init": "service_completed_successfully",
+        "seaweedfs-init": "service_completed_successfully",
+        "clickhouse": "service_healthy"}
+sys.exit(any(d.get(k, {}).get("condition") != v for k, v in want.items()))
+PY
+}
+check "langfuse waits for its database, bucket and ClickHouse" langfuse_waits_for_storage
+# The collector keeps sending every trace to Tempo, and sends whole traces with an LLM call to
+# Langfuse, authenticated with the project's secret key.
+collector_feeds_langfuse() {
+  python3 - otel/config.yaml traefik/dynamic.yml "$tmp/resolved.json" <<'PY'
+import json, sys, yaml
+otel, traefik, resolved = (open(f).read() for f in sys.argv[1:])
+c = yaml.safe_load(otel)
+pipes = c["service"]["pipelines"]
+lf = pipes["traces/langfuse"]
+exp = c["exporters"]["otlphttp/langfuse"]
+policies = c["processors"]["tail_sampling/genai"]["policies"]
+router = yaml.safe_load(traefik)["http"]
+env = json.loads(resolved)["services"]["otel-collector"]["environment"]
+checks = {
+    "tempo pipeline unchanged": pipes["traces"]["exporters"] == ["otlp/tempo"],
+    "langfuse pipeline": lf["receivers"] == ["otlp"] and lf["processors"][0] == "tail_sampling/genai"
+                         and lf["exporters"] == ["otlphttp/langfuse"],
+    "endpoint": exp["endpoint"] == "http://langfuse-web:3000/api/public/otel",
+    "auth": exp["headers"]["Authorization"] == "Bearer ${env:LANGFUSE_SECRET_KEY}",
+    "project": exp["headers"]["langfuse-project-id"] == "devinfra",
+    "v4 ingestion": exp["headers"]["x-langfuse-ingestion-version"] == "4",
+    "gen_ai policy": any(p["type"] == "ottl_condition"
+                         and any("gen_ai.operation.name" in s for s in p["ottl_condition"]["span"])
+                         for p in policies),
+    "collector gets key": env.get("LANGFUSE_SECRET_KEY") == "sk-lf-p_test",
+    # A local model call can take tens of seconds; deciding earlier drops the trace.
+    "waits for slow LLM calls": int(c["processors"]["tail_sampling/genai"]["decision_wait"].rstrip("s")) >= 60,
+    "route": router["routers"]["langfuse"]["rule"] == "Host(`langfuse.pcc.localhost`)"
+             and router["services"]["langfuse"]["loadBalancer"]["servers"] == [{"url": "http://langfuse-web:3000"}],
+}
+bad = [k for k, ok in checks.items() if not ok]
+if bad: print("       failed:", ", ".join(bad))
+sys.exit(bool(bad))
+PY
+}
+check "collector sends LLM traces to Langfuse, all traces to Tempo" collector_feeds_langfuse
+# The bucket job must fail unless the bucket exists afterwards: its last step checks for it.
+bucket_init_verifies() {
+  python3 - "$tmp/resolved.json" <<'PY'
+import json, sys
+cmd = " ".join(json.load(open(sys.argv[1]))["services"]["seaweedfs-init"]["command"])
+# Either it lists twice inline, or a has_bucket check (list | grep) runs last.
+tail = cmd.rstrip().rstrip(";} ")
+inline = cmd.count("s3.bucket.list") >= 2 and tail.endswith("grep -qw langfuse")
+helper = "has_bucket()" in cmd and "grep -qw langfuse" in cmd and tail.endswith("has_bucket")
+sys.exit(not (inline or helper))
+PY
+}
+check "bucket job fails unless the bucket exists" bucket_init_verifies
 check "a missing setting fails loudly" \
   bash -c '! COMPOSE_PROFILES= docker compose --env-file /dev/null config -q 2>/dev/null'
 check "devinfra reads config.conf" ./devinfra config -q

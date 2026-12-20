@@ -13,8 +13,9 @@ projects use. It isn't tied to any project repo: projects join it over the
   reads each one from `config.conf` (`${POSTGRES_PASSWORD:?}` and so on). The
   file is git-ignored, so your passwords stay on your machine.
 - **Groups.** Core (proxy, postgres, redis) always runs. Everything else is in a
-  group (`ai`, `auth`, `obs`, `ml`, `tools`) that you start only when you need
-  it. For example, the statistics stack (`obs`) stays off unless you ask for it.
+  group (`ai`, `auth`, `obs`, `ml`, `tools`, `llmtrace`) that you start only
+  when you need it. For example, the statistics stack (`obs`) stays off unless
+  you ask for it.
 - **One command**, `devinfra`, wraps `docker compose` with the right file,
   settings and groups, from any directory. You never `cd` into a project to
   start the shared services.
@@ -55,13 +56,18 @@ Without `config.conf`, `devinfra` stops and points back here.
 | `GRAFANA_ADMIN_USER`, `GRAFANA_ADMIN_PASSWORD` | Grafana admin |
 | `PGADMIN_EMAIL`, `PGADMIN_PASSWORD` | pgAdmin login |
 | `SEARXNG_SECRET` | SearXNG secret key |
+| `LANGFUSE_INIT_USER_EMAIL`, `LANGFUSE_INIT_USER_PASSWORD` | Langfuse login, created on first start |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | Langfuse project keys (`pk-lf-…` / `sk-lf-…`); the collector sends traces with the secret one |
+| `LANGFUSE_NEXTAUTH_SECRET`, `LANGFUSE_SALT`, `LANGFUSE_ENCRYPTION_KEY` | Langfuse internal secrets: `openssl rand -hex 32` each |
+| `CLICKHOUSE_PASSWORD` | ClickHouse, Langfuse's trace database |
+| `SEAWEEDFS_ACCESS_KEY`, `SEAWEEDFS_SECRET_KEY` | SeaweedFS, Langfuse's event storage |
 
 ### Template
 
 Copy this into `docker/config.conf`:
 
 ```bash
-# Groups `devinfra up` starts besides core: ai, auth, obs, ml, tools.
+# Groups `devinfra up` starts besides core: ai, auth, obs, ml, tools, llmtrace.
 COMPOSE_PROFILES=ai,auth,tools
 
 # Postgres superuser. Also used by keycloak, mlflow and postgres-mcp.
@@ -85,7 +91,26 @@ PGADMIN_PASSWORD=admin
 # SearXNG secret key (overrides secret_key in searxng/settings.yml).
 SEARXNG_SECRET=pcc-dev-searxng-secret
 
+
+# Langfuse (langfuse.pcc.localhost, group llmtrace). Login is the email +
+# password below, created on first start only.
+LANGFUSE_INIT_USER_EMAIL=admin@pcc.dev
+LANGFUSE_INIT_USER_PASSWORD=langfuse-dev
+# Project API keys (must start with pk-lf- / sk-lf-).
+LANGFUSE_PUBLIC_KEY=pk-lf-devinfra
+LANGFUSE_SECRET_KEY=sk-lf-<openssl rand -hex 16>
+# Langfuse internal secrets: generate each with `openssl rand -hex 32`.
+LANGFUSE_NEXTAUTH_SECRET=<openssl rand -hex 32>
+LANGFUSE_SALT=<openssl rand -hex 32>
+LANGFUSE_ENCRYPTION_KEY=<openssl rand -hex 32>
+# Langfuse's trace database and event storage.
+CLICKHOUSE_PASSWORD=<openssl rand -hex 16>
+SEAWEEDFS_ACCESS_KEY=langfuse
+SEAWEEDFS_SECRET_KEY=<openssl rand -hex 16>
 ```
+
+Replace each `<openssl …>` with the output of that command. Langfuse refuses an
+`LANGFUSE_ENCRYPTION_KEY` that isn't 64 hex characters.
 
 The rest of this README uses these values (`pcc` / `pcc-dev`) in examples.
 
@@ -111,14 +136,18 @@ The rest of this README uses these values (`pcc` / `pcc-dev`) in examples.
 Core always runs: `proxy` (Traefik), `postgres`, `redis`. Everything else is in
 a group (a Compose profile):
 
-| Group   | Services                                                                          |
-| ------- | --------------------------------------------------------------------------------- |
-| `ai`    | ollama, qdrant                                                                    |
-| `auth`  | keycloak, mailpit                                                                 |
-| `obs`   | otel-collector, tempo, prometheus, grafana, cadvisor, node-exporter, gpu-exporter |
-| `ml`    | mlflow                                                                            |
-| `tools` | pgadmin, redisinsight, portainer, searxng, ntfy, postgres-mcp                     |
-| `dnd`   | dnd-app-role-init (the D&D companion's `dnd_app` Postgres login)                  |
+| Group      | Services                                                                          |
+| ---------- | --------------------------------------------------------------------------------- |
+| `ai`       | ollama, qdrant                                                                    |
+| `auth`     | keycloak, mailpit                                                                 |
+| `obs`      | otel-collector, tempo, prometheus, grafana, cadvisor, node-exporter, gpu-exporter |
+| `ml`       | mlflow                                                                            |
+| `tools`    | pgadmin, redisinsight, portainer, searxng, ntfy, postgres-mcp                     |
+| `dnd`      | dnd-app-role-init (the D&D companion's `dnd_app` Postgres login)                  |
+| `llmtrace` | langfuse-web, langfuse-worker, clickhouse, seaweedfs, otel-collector              |
+
+`llmtrace` is the heaviest group: ClickHouse alone wants about 2–4 GB of RAM.
+It also starts the collector, which feeds it.
 
 ```bash
 devinfra up                 # core + the groups in COMPOSE_PROFILES (config.conf)
@@ -140,21 +169,22 @@ Traefik is the only HTTP entry: `127.0.0.1:80`, plus `127.0.0.1:8180` for
 Keycloak's Dnd entrypoint. Browsers resolve `*.localhost` to `127.0.0.1`; other
 clients may need an `/etc/hosts` entry or a `Host:` header.
 
-| Host                         | Service      | Group |
-| ---------------------------- | ------------ | ----- |
-| `keycloak.pcc.localhost`     | Keycloak     | auth  |
-| `mailpit.pcc.localhost`      | Mailpit UI   | auth  |
-| `ollama.pcc.localhost`       | Ollama       | ai    |
-| `qdrant.pcc.localhost`       | Qdrant REST  | ai    |
-| `grafana.pcc.localhost`      | Grafana      | obs   |
-| `prometheus.pcc.localhost`   | Prometheus   | obs   |
-| `tempo.pcc.localhost`        | Tempo        | obs   |
-| `mlflow.pcc.localhost`       | MLflow       | ml    |
-| `pgadmin.pcc.localhost`      | pgAdmin      | tools |
-| `redisinsight.pcc.localhost` | RedisInsight | tools |
-| `portainer.pcc.localhost`    | Portainer    | tools |
-| `searxng.pcc.localhost`      | SearXNG      | tools |
-| `ntfy.pcc.localhost`         | ntfy         | tools |
+| Host                         | Service      | Group    |
+| ---------------------------- | ------------ | -------- |
+| `keycloak.pcc.localhost`     | Keycloak     | auth     |
+| `mailpit.pcc.localhost`      | Mailpit UI   | auth     |
+| `ollama.pcc.localhost`       | Ollama       | ai       |
+| `qdrant.pcc.localhost`       | Qdrant REST  | ai       |
+| `grafana.pcc.localhost`      | Grafana      | obs      |
+| `prometheus.pcc.localhost`   | Prometheus   | obs      |
+| `tempo.pcc.localhost`        | Tempo        | obs      |
+| `mlflow.pcc.localhost`       | MLflow       | ml       |
+| `langfuse.pcc.localhost`     | Langfuse     | llmtrace |
+| `pgadmin.pcc.localhost`      | pgAdmin      | tools    |
+| `redisinsight.pcc.localhost` | RedisInsight | tools    |
+| `portainer.pcc.localhost`    | Portainer    | tools    |
+| `searxng.pcc.localhost`      | SearXNG      | tools    |
+| `ntfy.pcc.localhost`         | ntfy         | tools    |
 
 `app`, `controlcenter` and `ha.pcc.localhost` route to project stacks. They
 return 502 until that project is up on the `devinfra` network.
@@ -237,6 +267,36 @@ URL     postgresql://pcc:pcc-dev@localhost:5432/myapp
 devinfra exec postgres psql -U pcc -c "CREATE DATABASE myapp"
 ```
 
+### LLM traces in Langfuse
+
+Nothing to change in a project that already sends OpenTelemetry traces to the
+collector (`otel-collector:4317`/`4318`, or `localhost:4317`/`4318` from the
+host):
+
+```bash
+devinfra up llmtrace       # Langfuse + the collector
+devinfra up llmtrace obs   # also Tempo/Grafana for the plain HTTP traces
+```
+
+Open `http://langfuse.pcc.localhost` and log in with `LANGFUSE_INIT_USER_*`.
+Traces land in the project `devinfra`; filter by the app's `service.name`.
+
+- **Only traces with an LLM call reach Langfuse,** kept whole: the request,
+  retrieval, tool calls and each model call. A trace counts when any span has
+  a `gen_ai.operation.name` attribute (OpenTelemetry GenAI conventions, as
+  Microsoft.Extensions.AI emits them). Tempo still gets every trace.
+- **Prompt and answer text** shows only if the app records it. In
+  Microsoft.Extensions.AI that's `UseOpenTelemetry(configure: c =>
+  c.EnableSensitiveData = true)`; otherwise Langfuse shows timings and tokens
+  only.
+- **Traces are kept until you delete them.** Automatic retention is a paid
+  (Enterprise) feature in self-hosted Langfuse. To start over, `devinfra down`
+  and remove the `devinfra_clickhouse-data` and `devinfra_seaweedfs-data`
+  volumes.
+- Traces arrive up to a minute late: the collector waits 60 s after a request
+  starts to see whether it makes a model call. A request whose model call ends
+  later than that doesn't reach Langfuse (Tempo still has it).
+
 ### DnD companion
 
 Start what the DndMcpAICsharpFun app needs, and only that:
@@ -309,7 +369,9 @@ Or call `http://127.0.0.1` with a `Host: ollama.pcc.localhost` header.
 - Volumes belong to this stack (`devinfra_postgres-data`,
   `devinfra_ollama-data`, ...) and survive `devinfra down`. Pull models after
   the first start: `devinfra exec ollama ollama pull <model>`.
-- The `keycloak` and `mlflow` databases are created when their group starts.
+- The `keycloak`, `mlflow` and `langfuse` databases are created when their
+  group starts. Langfuse's login, organisation, project and keys are created on
+  its first start only; change them later in its web UI.
 - Keycloak imports every realm JSON in `keycloak/` the first time it starts.
 - These are dev-box defaults, with no auth on Redis or Qdrant. Don't expose
   this stack beyond localhost.

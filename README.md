@@ -13,8 +13,8 @@ except the shared Docker stack.
 ## Shared dev stack (`docker/`)
 
 One compose file with the infrastructure my projects share: Postgres, Redis,
-Keycloak, Ollama, Qdrant, Grafana and more. Start only the groups you need,
-from any directory:
+Keycloak, Ollama, Qdrant, Grafana, Langfuse and more. Start only the groups you
+need, from any directory:
 
 ```bash
 ln -s "$PWD/docker/devinfra" ~/.local/bin/devinfra   # once
