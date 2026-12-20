@@ -8,6 +8,27 @@ receivers:
 
 processors:
   batch: {}
+  # Langfuse gets only traces with an LLM call in them, kept whole (retrieval, tools, the request).
+  # The decision waits 60 s after a trace's first span arrives; a span matching either policy keeps
+  # the trace. The LLM span arrives only when the model call ends, and a cold local model can take
+  # over a minute, so an app that labels its LLM turns with `langfuse.*` attributes on every span
+  # (the D&D app does) is kept by its early spans too. Unlabelled requests over 60 s are dropped.
+  tail_sampling/genai:
+    decision_wait: 60s
+    policies:
+      - name: llm-calls
+        type: ottl_condition
+        ottl_condition:
+          error_mode: ignore
+          span:
+            - 'attributes["gen_ai.operation.name"] != nil'
+      - name: langfuse-labelled
+        type: ottl_condition
+        ottl_condition:
+          error_mode: ignore
+          span:
+            - 'attributes["langfuse.session.id"] != nil'
+            - 'attributes["langfuse.trace.name"] != nil'
 
 exporters:
   # Traces -> Tempo (OTLP gRPC, internal).
@@ -15,6 +36,13 @@ exporters:
     endpoint: tempo:4317
     tls:
       insecure: true
+  # LLM traces -> Langfuse (group llmtrace), project `devinfra`. OTLP over HTTP only.
+  otlphttp/langfuse:
+    endpoint: http://langfuse-web:3000/api/public/otel
+    headers:
+      Authorization: Bearer ${env:LANGFUSE_SECRET_KEY}
+      langfuse-project-id: devinfra
+      x-langfuse-ingestion-version: "4"
   # Metrics -> a Prometheus endpoint Prometheus scrapes.
   prometheus:
     endpoint: 0.0.0.0:8889
@@ -30,6 +58,10 @@ service:
       receivers: [otlp]
       processors: [batch]
       exporters: [otlp/tempo]
+    traces/langfuse:
+      receivers: [otlp]
+      processors: [tail_sampling/genai, batch]
+      exporters: [otlphttp/langfuse]
     metrics:
       receivers: [otlp]
       processors: [batch]
