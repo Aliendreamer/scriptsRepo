@@ -428,7 +428,9 @@ services:
   # the D&D companion keeps its map pictures here. Credentials come from config.conf: the start
   # command writes them into SeaweedFS's S3 config, so the gateway never runs open. The `dnd` key
   # reaches only the `dnd-maps` bucket. Each bucket takes about 7 volumes, and the default limit is
-  # too low for two buckets; a volume takes disk space only as it fills. Not published.
+  # too low for two buckets; a volume takes disk space only as it fills. The filer,
+  # master and volume ports ask for no key, so they listen inside the container only; other
+  # containers reach just S3. Not published.
   seaweedfs:
     image: chrislusf/seaweedfs:4.58
     profiles: [dnd, llmtrace]
@@ -440,7 +442,9 @@ services:
         {"name":"dnd","credentials":[{"accessKey":"%s","secretKey":"%s"}],
         "actions":["Read:dnd-maps","Write:dnd-maps","List:dnd-maps"]}]}'
         "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" "$$DND_S3_ACCESS_KEY" "$$DND_S3_SECRET_KEY"
-        > /tmp/s3.json && exec weed server -dir=/data -volume.max=100 -s3 -s3.config=/tmp/s3.json
+        > /tmp/s3.json && exec weed server -dir=/data -volume.max=100
+        -ip=127.0.0.1 -ip.bind=127.0.0.1 -s3.ip.bind=0.0.0.0 -s3.port.iceberg=0 -s3.port.lance=0
+        -s3 -s3.config=/tmp/s3.json
     environment:
       S3_ACCESS_KEY: ${SEAWEEDFS_ACCESS_KEY:?}
       S3_SECRET_KEY: ${SEAWEEDFS_SECRET_KEY:?}
@@ -457,16 +461,18 @@ services:
 
   # One-shot: create the `langfuse` and `dnd-maps` buckets if missing. `weed shell` exits 0 even when
   # a command fails, so the job lists the buckets again and fails unless both are there.
+  # It shares SeaweedFS's network, the only place where the shell's ports answer.
   seaweedfs-init:
     image: chrislusf/seaweedfs:4.58
     profiles: [dnd, llmtrace]
+    network_mode: 'service:seaweedfs'
     entrypoint: ['/bin/sh', '-c']
     command:
       - >
-        has_bucket() { echo s3.bucket.list | weed shell -master=seaweedfs:9333 -filer=seaweedfs:8888
+        has_bucket() { echo s3.bucket.list | weed shell -master=127.0.0.1:9333 -filer=127.0.0.1:8888
         | grep -qw -e "$$1"; };
         ensure_bucket() { has_bucket "$$1" || { echo "s3.bucket.create -name $$1"
-        | weed shell -master=seaweedfs:9333 -filer=seaweedfs:8888; has_bucket "$$1"; }; };
+        | weed shell -master=127.0.0.1:9333 -filer=127.0.0.1:8888; has_bucket "$$1"; }; };
         ensure_bucket langfuse && ensure_bucket dnd-maps
     depends_on:
       seaweedfs:

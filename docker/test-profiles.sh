@@ -187,6 +187,15 @@ sys.exit(not actions or any(not a.strip().strip('"').endswith(":dnd-maps") for a
 PY
 }
 check "the D&D key reaches only the dnd-maps bucket" dnd_key_is_limited
+# The filer, master and volume ports take no key, so only S3 may listen for other containers.
+only_s3_is_reachable() {
+  python3 - "$tmp/resolved.json" <<'PY'
+import json, sys
+cmd = " ".join(json.load(open(sys.argv[1]))["services"]["seaweedfs"]["command"]).split()
+sys.exit(not {"-ip.bind=127.0.0.1", "-s3.ip.bind=0.0.0.0", "-s3.port.iceberg=0", "-s3.port.lance=0"} <= set(cmd))
+PY
+}
+check "SeaweedFS opens only its S3 port to other containers" only_s3_is_reachable
 check "a missing setting fails loudly" \
   bash -c '! COMPOSE_PROFILES= docker compose --env-file /dev/null config -q 2>/dev/null'
 check "devinfra reads config.conf" ./devinfra config -q
