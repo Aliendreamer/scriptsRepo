@@ -156,6 +156,8 @@ It also starts the collector, which feeds it.
 `image` downloads its model on the first start (Z-Image-Turbo, Apache 2.0,
 12.2 GB, volume `devinfra_comfyui-models`) and builds a large image. It uses the
 same GPU as Ollama, so start it only when you want pictures.
+Making maps in the D&D companion needs this group running. When idle it holds
+about 200 MB of the card. Preview pictures are deleted after 10 minutes.
 
 ```bash
 devinfra up                 # core + the groups in COMPOSE_PROFILES (config.conf)

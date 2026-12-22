@@ -5,9 +5,7 @@ ADD https://github.com/comfyanonymous/ComfyUI.git#81ede5430d11d1b4020e8bf0d84fbf
 RUN pip install --no-cache-dir --break-system-packages -r /opt/ComfyUI/requirements.txt \
   && useradd --uid 1500 --create-home comfy \
   && install -d -o comfy -g comfy /models /work
-COPY fetch_models.py /opt/fetch_models.py
+COPY fetch_models.py start.sh /opt/
 WORKDIR /opt/ComfyUI
 USER comfy
-# --offline: no calls to the internet. --disable-metadata: the prompt is not written into a picture.
-ENTRYPOINT ["python", "main.py", "--listen", "0.0.0.0", "--base-directory", "/work", "--models-directory", "/models", \
-  "--disable-all-custom-nodes", "--offline", "--disable-metadata", "--disable-auto-launch", "--database-url", "sqlite:///:memory:"]
+ENTRYPOINT ["sh", "/opt/start.sh"]
