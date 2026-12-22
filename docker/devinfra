@@ -10,7 +10,7 @@
 #   devinfra down                stop and remove everything (volumes are kept)
 #   devinfra ps | exec ollama sh | <any docker compose command>
 #
-# Groups: ai auth obs ml tools (see compose.yaml).
+# Groups: ai auth dnd image llmtrace obs ml tools (see compose.yaml).
 # Users, passwords and default groups come from config.conf next to this script (git-ignored;
 # docker/README.md has the template). DEVINFRA_CONFIG=<file> uses another one.
 set -euo pipefail

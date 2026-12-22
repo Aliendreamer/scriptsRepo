@@ -11,6 +11,7 @@ ai="ollama qdrant"
 auth="keycloak keycloak-db-init mailpit"
 dnd="dnd-app-role-init seaweedfs seaweedfs-init"
 obs="cadvisor gpu-exporter grafana node-exporter otel-collector prometheus tempo"
+image="comfyui comfyui-models"
 ml="mlflow mlflow-db-init"
 tools="ntfy pgadmin portainer postgres-mcp redisinsight searxng"
 llmtrace="clickhouse langfuse-db-init langfuse-web langfuse-worker otel-collector seaweedfs seaweedfs-init"
@@ -78,10 +79,11 @@ expect "ai" "$core $ai" --profile ai
 expect "auth" "$core $auth" --profile auth
 expect "dnd" "$core $dnd" --profile dnd
 expect "obs" "$core $obs" --profile obs
+expect "image" "$core $image" --profile image
 expect "ml" "$core $ml" --profile ml
 expect "tools" "$core $tools" --profile tools
 expect "llmtrace" "$core $llmtrace" --profile llmtrace
-expect "all" "$core $ai $auth $dnd $obs $ml $tools $llmtrace" --profile '*'
+expect "all" "$core $ai $auth $dnd $image $obs $ml $tools $llmtrace" --profile '*'
 
 # Naming a service activates its profile and pulls in what it depends on.
 expect "targeted: qdrant" "qdrant" -- qdrant
@@ -196,6 +198,14 @@ sys.exit(not {"-ip.bind=127.0.0.1", "-s3.ip.bind=0.0.0.0", "-s3.port.iceberg=0",
 PY
 }
 check "SeaweedFS opens only its S3 port to other containers" only_s3_is_reachable
+# ComfyUI's API has no password and runs whole workflows: containers on the network only.
+comfyui_is_not_published() {
+  python3 - traefik/dynamic.yml "$tmp/resolved.json" <<'PY'
+import json, sys
+sys.exit("comfyui" in open(sys.argv[1]).read() or "ports" in json.load(open(sys.argv[2]))["services"]["comfyui"])
+PY
+}
+check "ComfyUI has no host port and no route" comfyui_is_not_published
 check "a missing setting fails loudly" \
   bash -c '! COMPOSE_PROFILES= docker compose --env-file /dev/null config -q 2>/dev/null'
 check "devinfra reads config.conf" ./devinfra config -q

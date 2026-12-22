@@ -147,10 +147,15 @@ a group (a Compose profile):
 | `ml`       | mlflow                                                                            |
 | `tools`    | pgadmin, redisinsight, portainer, searxng, ntfy, postgres-mcp                     |
 | `dnd`      | dnd-app-role-init (the D&D companion's `dnd_app` Postgres login), seaweedfs       |
+| `image`    | comfyui (draws pictures on the GPU; the D&D companion's maps)                     |
 | `llmtrace` | langfuse-web, langfuse-worker, clickhouse, seaweedfs, otel-collector              |
 
 `llmtrace` is the heaviest group: ClickHouse alone wants about 2–4 GB of RAM.
 It also starts the collector, which feeds it.
+
+`image` downloads its model on the first start (Z-Image-Turbo, Apache 2.0,
+12.2 GB, volume `devinfra_comfyui-models`) and builds a large image. It uses the
+same GPU as Ollama, so start it only when you want pictures.
 
 ```bash
 devinfra up                 # core + the groups in COMPOSE_PROFILES (config.conf)
@@ -247,6 +252,7 @@ Nothing to join. Use the **host** column below.
 | Qdrant REST   | `http://qdrant:6333`                 | `http://qdrant.pcc.localhost`     |
 | Qdrant gRPC   | `qdrant:6334`                        | not published                     |
 | Ollama        | `http://ollama:11434`                | `http://ollama.pcc.localhost`     |
+| ComfyUI       | `http://comfyui:8188` (no password)  | not published                     |
 | OTLP gRPC     | `http://otel-collector:4317`         | `http://localhost:4317`           |
 | OTLP HTTP     | `http://otel-collector:4318`         | `http://localhost:4318`           |
 | Keycloak      | see the note below                   | `http://keycloak.pcc.localhost`   |

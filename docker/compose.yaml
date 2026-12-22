@@ -8,6 +8,7 @@
 #   ml     mlflow
 #   tools  pgadmin, redisinsight, portainer, searxng, ntfy, postgres-mcp
 #   dnd    dnd-app-role-init (the D&D companion's non-owner Postgres login), seaweedfs (its map pictures)
+#   image  comfyui (draws pictures on the GPU; the D&D companion's maps)
 #   llmtrace  langfuse (web, worker), clickhouse, seaweedfs, + otel-collector
 #
 #   docker compose up -d                              # core only
@@ -196,6 +197,40 @@ services:
     volumes:
       - ollama-data:/root/.ollama
     restart: unless-stopped
+
+  # Draws pictures with Z-Image-Turbo. Its API has no password and runs whole workflows, so it gets no
+  # host port and no Traefik route: only containers on this network reach `comfyui:8188`. Pictures
+  # stay in memory (tmpfs). It shares the GPU with ollama: whoever asks for a picture unloads the
+  # models there first and calls `POST /free` here afterwards.
+  comfyui:
+    build: comfyui
+    image: devinfra-comfyui
+    profiles: [image]
+    deploy: *gpu
+    volumes:
+      - comfyui-models:/models:ro
+    tmpfs:
+      - /work:uid=1500,gid=1500,size=1g
+    healthcheck:
+      test: ['CMD', 'python', '-c', "import urllib.request as u; u.urlopen('http://127.0.0.1:8188/queue', timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 6
+    depends_on:
+      comfyui-models:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # One-shot: download the model files (12.2 GB) if missing.
+  comfyui-models:
+    build: comfyui
+    image: devinfra-comfyui
+    profiles: [image]
+    entrypoint: ['python', '/opt/fetch_models.py']
+    volumes:
+      - comfyui-models:/models
+    restart: 'no'
 
   qdrant:
     image: qdrant/qdrant:v1.18.2
@@ -581,6 +616,7 @@ volumes:
   postgres-data:
   redis-data:
   ollama-data:
+  comfyui-models:
   qdrant-data:
   tempo-data:
   prometheus-data:
