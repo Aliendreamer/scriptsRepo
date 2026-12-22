@@ -7,7 +7,7 @@
 #   obs    otel-collector, tempo, prometheus, grafana, cadvisor, node-exporter, gpu-exporter
 #   ml     mlflow
 #   tools  pgadmin, redisinsight, portainer, searxng, ntfy, postgres-mcp
-#   dnd    dnd-app-role-init (the D&D companion's non-owner Postgres login)
+#   dnd    dnd-app-role-init (the D&D companion's non-owner Postgres login), seaweedfs (its map pictures)
 #   llmtrace  langfuse (web, worker), clickhouse, seaweedfs, + otel-collector
 #
 #   docker compose up -d                              # core only
@@ -424,21 +424,28 @@ services:
       retries: 10
     restart: unless-stopped
 
-  # S3-style store where Langfuse parks raw events before the worker writes them to ClickHouse.
-  # Credentials come from config.conf: the start command writes them into SeaweedFS's S3 config,
-  # so the gateway never runs open. Not published.
+  # S3-style store: Langfuse parks raw events here before the worker writes them to ClickHouse, and
+  # the D&D companion keeps its map pictures here. Credentials come from config.conf: the start
+  # command writes them into SeaweedFS's S3 config, so the gateway never runs open. The `dnd` key
+  # reaches only the `dnd-maps` bucket. Each bucket takes about 7 volumes, and the default limit is
+  # too low for two buckets; a volume takes disk space only as it fills. Not published.
   seaweedfs:
     image: chrislusf/seaweedfs:4.58
-    profiles: [llmtrace]
+    profiles: [dnd, llmtrace]
     entrypoint: ['/bin/sh', '-c']
     command:
       - >
         printf '{"identities":[{"name":"langfuse","credentials":[{"accessKey":"%s","secretKey":"%s"}],
-        "actions":["Admin","Read","Write","List","Tagging"]}]}' "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY"
-        > /tmp/s3.json && exec weed server -dir=/data -s3 -s3.config=/tmp/s3.json
+        "actions":["Admin","Read","Write","List","Tagging"]},
+        {"name":"dnd","credentials":[{"accessKey":"%s","secretKey":"%s"}],
+        "actions":["Read:dnd-maps","Write:dnd-maps","List:dnd-maps"]}]}'
+        "$$S3_ACCESS_KEY" "$$S3_SECRET_KEY" "$$DND_S3_ACCESS_KEY" "$$DND_S3_SECRET_KEY"
+        > /tmp/s3.json && exec weed server -dir=/data -volume.max=100 -s3 -s3.config=/tmp/s3.json
     environment:
       S3_ACCESS_KEY: ${SEAWEEDFS_ACCESS_KEY:?}
       S3_SECRET_KEY: ${SEAWEEDFS_SECRET_KEY:?}
+      DND_S3_ACCESS_KEY: ${SEAWEEDFS_DND_ACCESS_KEY:?}
+      DND_S3_SECRET_KEY: ${SEAWEEDFS_DND_SECRET_KEY:?}
     volumes:
       - seaweedfs-data:/data
     healthcheck:
@@ -448,18 +455,19 @@ services:
       retries: 20
     restart: unless-stopped
 
-  # One-shot: create the `langfuse` bucket if missing. `weed shell` exits 0 even when a command
-  # fails, so the job lists the buckets again and fails unless `langfuse` is there.
+  # One-shot: create the `langfuse` and `dnd-maps` buckets if missing. `weed shell` exits 0 even when
+  # a command fails, so the job lists the buckets again and fails unless both are there.
   seaweedfs-init:
     image: chrislusf/seaweedfs:4.58
-    profiles: [llmtrace]
+    profiles: [dnd, llmtrace]
     entrypoint: ['/bin/sh', '-c']
     command:
       - >
         has_bucket() { echo s3.bucket.list | weed shell -master=seaweedfs:9333 -filer=seaweedfs:8888
-        | grep -qw langfuse; };
-        has_bucket || { echo 's3.bucket.create -name langfuse'
-        | weed shell -master=seaweedfs:9333 -filer=seaweedfs:8888; has_bucket; }
+        | grep -qw -e "$$1"; };
+        ensure_bucket() { has_bucket "$$1" || { echo "s3.bucket.create -name $$1"
+        | weed shell -master=seaweedfs:9333 -filer=seaweedfs:8888; has_bucket "$$1"; }; };
+        ensure_bucket langfuse && ensure_bucket dnd-maps
     depends_on:
       seaweedfs:
         condition: service_healthy

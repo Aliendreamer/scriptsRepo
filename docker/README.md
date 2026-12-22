@@ -61,6 +61,7 @@ Without `config.conf`, `devinfra` stops and points back here.
 | `LANGFUSE_NEXTAUTH_SECRET`, `LANGFUSE_SALT`, `LANGFUSE_ENCRYPTION_KEY` | Langfuse internal secrets: `openssl rand -hex 32` each |
 | `CLICKHOUSE_PASSWORD` | ClickHouse, Langfuse's trace database |
 | `SEAWEEDFS_ACCESS_KEY`, `SEAWEEDFS_SECRET_KEY` | SeaweedFS, Langfuse's event storage |
+| `SEAWEEDFS_DND_ACCESS_KEY`, `SEAWEEDFS_DND_SECRET_KEY` | SeaweedFS, the D&D companion's `dnd-maps` bucket |
 
 ### Template
 
@@ -107,6 +108,8 @@ LANGFUSE_ENCRYPTION_KEY=<openssl rand -hex 32>
 CLICKHOUSE_PASSWORD=<openssl rand -hex 16>
 SEAWEEDFS_ACCESS_KEY=langfuse
 SEAWEEDFS_SECRET_KEY=<openssl rand -hex 16>
+SEAWEEDFS_DND_ACCESS_KEY=dnd
+SEAWEEDFS_DND_SECRET_KEY=<openssl rand -hex 16>
 ```
 
 Replace each `<openssl …>` with the output of that command. Langfuse refuses an
@@ -143,7 +146,7 @@ a group (a Compose profile):
 | `obs`      | otel-collector, tempo, prometheus, grafana, cadvisor, node-exporter, gpu-exporter |
 | `ml`       | mlflow                                                                            |
 | `tools`    | pgadmin, redisinsight, portainer, searxng, ntfy, postgres-mcp                     |
-| `dnd`      | dnd-app-role-init (the D&D companion's `dnd_app` Postgres login)                  |
+| `dnd`      | dnd-app-role-init (the D&D companion's `dnd_app` Postgres login), seaweedfs       |
 | `llmtrace` | langfuse-web, langfuse-worker, clickhouse, seaweedfs, otel-collector              |
 
 `llmtrace` is the heaviest group: ClickHouse alone wants about 2–4 GB of RAM.
@@ -291,8 +294,8 @@ Traces land in the project `devinfra`; filter by the app's `service.name`.
   only.
 - **Traces are kept until you delete them.** Automatic retention is a paid
   (Enterprise) feature in self-hosted Langfuse. To start over, `devinfra down`
-  and remove the `devinfra_clickhouse-data` and `devinfra_seaweedfs-data`
-  volumes.
+  and remove the `devinfra_clickhouse-data` volume. Keep
+  `devinfra_seaweedfs-data`: it also holds the D&D companion's map pictures.
 - Traces arrive up to a minute late: the collector waits 60 s after a request
   starts to see whether it makes a model call. A request whose model call ends
   later than that doesn't reach Langfuse (Tempo still has it).
@@ -302,7 +305,7 @@ Traces land in the project `devinfra`; filter by the app's `service.name`.
 Start what the DndMcpAICsharpFun app needs, and only that:
 
 ```bash
-devinfra up proxy postgres postgres-ext-init dnd-app-role-init qdrant ollama keycloak-db-init keycloak mailpit searxng
+devinfra up proxy postgres postgres-ext-init dnd-app-role-init seaweedfs seaweedfs-init qdrant ollama keycloak-db-init keycloak mailpit searxng
 ```
 
 `dnd-app-role-init` creates the non-owner `dnd_app` login the app connects as, so

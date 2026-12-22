@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 core="postgres postgres-ext-init proxy redis"
 ai="ollama qdrant"
 auth="keycloak keycloak-db-init mailpit"
-dnd="dnd-app-role-init"
+dnd="dnd-app-role-init seaweedfs seaweedfs-init"
 obs="cadvisor gpu-exporter grafana node-exporter otel-collector prometheus tempo"
 ml="mlflow mlflow-db-init"
 tools="ntfy pgadmin portainer postgres-mcp redisinsight searxng"
@@ -44,6 +44,8 @@ LANGFUSE_ENCRYPTION_KEY=p_test
 CLICKHOUSE_PASSWORD=p_test
 SEAWEEDFS_ACCESS_KEY=u_test
 SEAWEEDFS_SECRET_KEY=p_test
+SEAWEEDFS_DND_ACCESS_KEY=u_test
+SEAWEEDFS_DND_SECRET_KEY=p_test
 CONF
 export DEVINFRA_CONFIG=$tmp/test.conf
 
@@ -165,19 +167,26 @@ sys.exit(bool(bad))
 PY
 }
 check "collector sends LLM traces to Langfuse, all traces to Tempo" collector_feeds_langfuse
-# The bucket job must fail unless the bucket exists afterwards: its last step checks for it.
+# The bucket job must fail unless both buckets exist afterwards: each is checked again after creating it.
 bucket_init_verifies() {
   python3 - "$tmp/resolved.json" <<'PY'
 import json, sys
 cmd = " ".join(json.load(open(sys.argv[1]))["services"]["seaweedfs-init"]["command"])
-# Either it lists twice inline, or a has_bucket check (list | grep) runs last.
-tail = cmd.rstrip().rstrip(";} ")
-inline = cmd.count("s3.bucket.list") >= 2 and tail.endswith("grep -qw langfuse")
-helper = "has_bucket()" in cmd and "grep -qw langfuse" in cmd and tail.endswith("has_bucket")
-sys.exit(not (inline or helper))
+checks_after_create = 'has_bucket "$$1"; }; };' in cmd and "s3.bucket.list" in cmd and 'grep -qw -e "$$1"' in cmd
+sys.exit(not (checks_after_create and cmd.rstrip().endswith("ensure_bucket langfuse && ensure_bucket dnd-maps")))
 PY
 }
-check "bucket job fails unless the bucket exists" bucket_init_verifies
+check "bucket job fails unless both buckets exist" bucket_init_verifies
+# The D&D key must not reach Langfuse's events: every action names the dnd-maps bucket.
+dnd_key_is_limited() {
+  python3 - "$tmp/resolved.json" <<'PY'
+import json, re, sys
+cmd = " ".join(json.load(open(sys.argv[1]))["services"]["seaweedfs"]["command"])
+actions = re.search(r'"name":"dnd".*?"actions":\[(.*?)\]', cmd, re.S)
+sys.exit(not actions or any(not a.strip().strip('"').endswith(":dnd-maps") for a in actions[1].split(",")))
+PY
+}
+check "the D&D key reaches only the dnd-maps bucket" dnd_key_is_limited
 check "a missing setting fails loudly" \
   bash -c '! COMPOSE_PROFILES= docker compose --env-file /dev/null config -q 2>/dev/null'
 check "devinfra reads config.conf" ./devinfra config -q
