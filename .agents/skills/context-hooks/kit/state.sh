@@ -8,10 +8,25 @@
 # let a hook say something once per session and stay quiet afterwards.
 #
 # Markers live outside the repo (a temp dir keyed on uid) so they vanish with the
-# machine's temp sweep and never show up in `git status`.
+# machine's temp sweep and never show up in `git status`. A shared /tmp lets another user
+# create that directory first, so it is used only when hook_state_ready accepts it.
 
 hook_state_dir() {
     printf '%s/cc-hook-state-%s' "${TMPDIR:-/tmp}" "${UID:-$(id -u)}"
+}
+
+# hook_state_ready
+# Creates the marker directory, private to this user. Fails when what is there is a symlink
+# or belongs to someone else: its markers cannot be trusted, and writing would follow it.
+hook_state_ready() {
+    local dir
+    dir=$(hook_state_dir)
+    # shellcheck disable=SC2174 # only the last directory is ours to make private
+    mkdir -p -m 700 "$dir" 2>/dev/null
+    [ -d "$dir" ] && [ ! -L "$dir" ] && [ -O "$dir" ] || return 1
+    # Directories made by earlier versions of this kit were readable by everyone.
+    chmod 700 "$dir" 2>/dev/null
+    return 0
 }
 
 # hook_session_id <hook-stdin-json>
@@ -26,8 +41,8 @@ hook_session_id() {
 # Any later call for the same pair exits 1, so the caller prints nothing.
 hook_claim_once() {
     local dir marker
+    hook_state_ready || return 1
     dir=$(hook_state_dir)
-    mkdir -p "$dir" 2>/dev/null || return 1
     marker="$dir/$1-${2:-unknown}"
     [ -e "$marker" ] && return 1
     # Opportunistic sweep: only on the once-per-session path, so it costs nothing
