@@ -233,7 +233,7 @@ services:
     restart: 'no'
 
   qdrant:
-    image: qdrant/qdrant:v1.18.2
+    image: qdrant/qdrant:v1.20.4
     profiles: [ai]
     # REST at qdrant.pcc.localhost; gRPC 6334 on the devinfra network only.
     volumes:

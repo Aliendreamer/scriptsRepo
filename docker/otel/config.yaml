@@ -8,6 +8,12 @@ receivers:
 
 processors:
   batch: {}
+  # Database queries stay out of Langfuse; Tempo has them.
+  filter/no-queries:
+    error_mode: ignore
+    traces:
+      span:
+        - 'instrumentation_scope.name == "Npgsql"'
   # Langfuse gets only traces with an LLM call in them, kept whole (retrieval, tools, the request).
   # The decision waits 60 s after a trace's first span arrives; a span matching either policy keeps
   # the trace. The LLM span arrives only when the model call ends, and a cold local model can take
@@ -60,7 +66,7 @@ service:
       exporters: [otlp/tempo]
     traces/langfuse:
       receivers: [otlp]
-      processors: [tail_sampling/genai, batch]
+      processors: [filter/no-queries, tail_sampling/genai, batch]
       exporters: [otlphttp/langfuse]
     metrics:
       receivers: [otlp]

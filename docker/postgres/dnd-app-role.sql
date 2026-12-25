@@ -12,3 +12,5 @@ ALTER ROLE dnd_app SET idle_in_transaction_session_timeout = '20s';
 -- The role must not belong to any group role (the app refuses to start otherwise): drop every membership.
 SELECT format('REVOKE %I FROM dnd_app', r.rolname) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles u ON u.oid = m.member WHERE u.rolname = 'dnd_app' \gexec
 GRANT CONNECT ON DATABASE dnd TO dnd_app;
+-- Lets the owner login see the slowest queries of this database (the library is preloaded in compose.yaml).
+CREATE EXTENSION IF NOT EXISTS pg_stat_statements;
