@@ -7,6 +7,8 @@ SELECT format('CREATE ROLE dnd_app LOGIN PASSWORD %L NOSUPERUSER NOBYPASSRLS NOC
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'dnd_app') \gexec
 -- An existing role keeps its password (in dev it is set to the companion's own Postgres password); only the flags are enforced.
 ALTER ROLE dnd_app LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE;
+-- A transaction that nobody continues keeps its locks: end it after 20 seconds.
+ALTER ROLE dnd_app SET idle_in_transaction_session_timeout = '20s';
 -- The role must not belong to any group role (the app refuses to start otherwise): drop every membership.
 SELECT format('REVOKE %I FROM dnd_app', r.rolname) FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles u ON u.oid = m.member WHERE u.rolname = 'dnd_app' \gexec
 GRANT CONNECT ON DATABASE dnd TO dnd_app;
