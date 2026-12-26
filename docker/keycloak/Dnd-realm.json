@@ -3,11 +3,15 @@
   "enabled": true,
   "sslRequired": "none",
   "attributes": {
-    "frontendUrl": "http://localhost:8180"
+    "frontendUrl": "http://localhost:8180",
+    "actionTokenGeneratedByUserLifespan.verify-email": "3600"
   },
   "loginTheme": "dnd",
   "emailTheme": "dnd",
-  "registrationAllowed": false,
+  "registrationAllowed": true,
+  "verifyEmail": true,
+  "bruteForceProtected": true,
+  "passwordPolicy": "length(10) and notUsername(undefined) and notEmail(undefined)",
   "offlineSessionIdleTimeout": 7776000,
   "offlineSessionMaxLifespanEnabled": false,
   "roles": {
@@ -147,7 +151,7 @@
         {
           "name": "emailVerified",
           "protocol": "openid-connect",
-          "protocolMapper": "oidc-usermodel-attribute-mapper",
+          "protocolMapper": "oidc-usermodel-property-mapper",
           "consentRequired": false,
           "config": {
             "user.attribute": "emailVerified",
@@ -334,7 +338,7 @@
         "subComponents": {},
         "config": {
           "kc.user.profile.config": [
-            "{\n  \"attributes\": [\n    {\n      \"name\": \"username\",\n      \"displayName\": \"${username}\",\n      \"validations\": {\n        \"length\": {\n          \"min\": 3,\n          \"max\": 255\n        },\n        \"username-prohibited-characters\": {},\n        \"up-username-not-idn-homograph\": {}\n      },\n      \"permissions\": {\n        \"view\": [\n          \"admin\",\n          \"user\"\n        ],\n        \"edit\": [\n          \"admin\"\n        ]\n      },\n      \"multivalued\": false\n    },\n    {\n      \"name\": \"email\",\n      \"displayName\": \"${email}\",\n      \"validations\": {\n        \"email\": {},\n        \"length\": {\n          \"max\": 255\n        }\n      },\n      \"permissions\": {\n        \"view\": [\n          \"admin\",\n          \"user\"\n        ],\n        \"edit\": [\n          \"admin\"\n        ]\n      },\n      \"multivalued\": false\n    }\n  ],\n  \"groups\": [\n    {\n      \"name\": \"user-metadata\",\n      \"displayHeader\": \"User metadata\",\n      \"displayDescription\": \"Attributes, which refer to user metadata\"\n    }\n  ]\n}"
+            "{\n  \"attributes\": [\n    {\n      \"name\": \"username\",\n      \"displayName\": \"${username}\",\n      \"validations\": {\n        \"length\": {\n          \"min\": 3,\n          \"max\": 64\n        },\n        \"username-prohibited-characters\": {},\n        \"up-username-not-idn-homograph\": {}\n      },\n      \"required\": {\n        \"roles\": [\n          \"user\"\n        ]\n      },\n      \"permissions\": {\n        \"view\": [\n          \"admin\",\n          \"user\"\n        ],\n        \"edit\": [\n          \"admin\",\n          \"user\"\n        ]\n      },\n      \"multivalued\": false\n    },\n    {\n      \"name\": \"email\",\n      \"displayName\": \"${email}\",\n      \"validations\": {\n        \"email\": {},\n        \"length\": {\n          \"max\": 255\n        }\n      },\n      \"required\": {\n        \"roles\": [\n          \"user\"\n        ]\n      },\n      \"permissions\": {\n        \"view\": [\n          \"admin\",\n          \"user\"\n        ],\n        \"edit\": [\n          \"admin\",\n          \"user\"\n        ]\n      },\n      \"multivalued\": false\n    }\n  ],\n  \"groups\": [\n    {\n      \"name\": \"user-metadata\",\n      \"displayHeader\": \"User metadata\",\n      \"displayDescription\": \"Attributes, which refer to user metadata\"\n    }\n  ]\n}"
           ]
         }
       }

@@ -6,10 +6,15 @@
       "validations": {
         "length": {
           "min": 3,
-          "max": 255
+          "max": 64
         },
         "username-prohibited-characters": {},
         "up-username-not-idn-homograph": {}
+      },
+      "required": {
+        "roles": [
+          "user"
+        ]
       },
       "permissions": {
         "view": [
@@ -17,7 +22,8 @@
           "user"
         ],
         "edit": [
-          "admin"
+          "admin",
+          "user"
         ]
       },
       "multivalued": false
@@ -31,13 +37,19 @@
           "max": 255
         }
       },
+      "required": {
+        "roles": [
+          "user"
+        ]
+      },
       "permissions": {
         "view": [
           "admin",
           "user"
         ],
         "edit": [
-          "admin"
+          "admin",
+          "user"
         ]
       },
       "multivalued": false

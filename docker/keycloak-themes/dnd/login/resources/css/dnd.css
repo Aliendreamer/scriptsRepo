@@ -96,3 +96,13 @@ hr { border-color: var(--border); }
   display: block; width: 100%; background: transparent !important; color: var(--text) !important;
   border: 1px solid var(--border) !important; border-radius: 10px; font-weight: 600; padding: 8px 14px;
 }
+
+/* own accounts: the "Create account" line, the registration page and "confirm your email" */
+.login-pf-signup, #kc-info, #kc-info-wrapper { background: transparent !important; }
+#kc-info.login-pf-signup { margin: 16px 0 0; }
+#kc-info-wrapper { padding: 0; }
+.login-pf-signup, #kc-info-wrapper { color: var(--muted); }
+#kc-form-options, #instruction, .instruction, .login-pf-page .instruction { color: var(--muted); }
+.alert-warning .kc-feedback-text, .pf-m-warning .kc-feedback-text { color: var(--text); }
+.card-pf header .col-md-10 { float: none; width: 100%; padding: 0; }
+.card-pf header .subtitle { padding: 0; margin: 0; }
