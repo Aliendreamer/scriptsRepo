@@ -182,7 +182,7 @@ services:
   # --- ai -------------------------------------------------------------------------------------
 
   ollama:
-    image: ollama/ollama:0.40.19
+    image: ollama/ollama:0.40.26
     profiles: [ai]
     # GPU local LLM at ollama.pcc.localhost; no host port.
     environment:
