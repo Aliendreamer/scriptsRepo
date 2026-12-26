@@ -55,25 +55,10 @@ if ! grep -q ',emailVerified,oidc-usermodel-property-mapper$' <<<"$mappers"; the
     -s 'config."jsonType.label"=boolean' -s 'config."id.token.claim"=true' \
     -s 'config."access.token.claim"=true' -s 'config."userinfo.token.claim"=true'
 fi
-IN_CONTAINER
-
-# The user profile goes in on stdin (-f -), so nothing is copied into the container.
-docker exec -i "$container" bash -c '
-set -euo pipefail
-kc=/opt/keycloak/bin/kcadm.sh
-$kc config credentials --server http://localhost:8080 --realm master \
-  --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" >/dev/null
-$kc update users/profile -r Dnd -f -' <"$profile"
-
-# Own accounts, last: everything they need is in place by now.
-docker exec -i "$container" bash -s <<'IN_CONTAINER'
-set -euo pipefail
-kc=/opt/keycloak/bin/kcadm.sh
-$kc config credentials --server http://localhost:8080 --realm master \
-  --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" </dev/null >/dev/null
 
 # Only while neither switch is on: after that an unconfirmed account may be one somebody made themselves.
-# A failure here stops the script before the switches, so it can simply be run again.
+# Done while only an admin can change an email, and confirmation goes on before the profile below lets people edit
+# theirs: otherwise an address somebody just typed could be marked too. A failure here can simply be run again.
 realm=$($kc get realms/Dnd --fields verifyEmail,registrationAllowed </dev/null)
 if grep -q '"verifyEmail" : false' <<<"$realm" && grep -q '"registrationAllowed" : false' <<<"$realm"; then
   ids=$($kc get users -r Dnd -q max=100000 --fields id --format csv --noquotes </dev/null)
@@ -92,9 +77,26 @@ if grep -q '"verifyEmail" : false' <<<"$realm" && grep -q '"registrationAllowed"
 else
   echo "Existing accounts left as they are (own accounts or email confirmation already on)."
 fi
+$kc update realms/Dnd -s verifyEmail=true </dev/null
+IN_CONTAINER
+
+# The user profile goes in on stdin (-f -), so nothing is copied into the container.
+docker exec -i "$container" bash -c '
+set -euo pipefail
+kc=/opt/keycloak/bin/kcadm.sh
+$kc config credentials --server http://localhost:8080 --realm master \
+  --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" >/dev/null
+$kc update users/profile -r Dnd -f -' <"$profile"
+
+# Own accounts, last: the confirmation and the profile are in place by now.
+docker exec -i "$container" bash -s <<'IN_CONTAINER'
+set -euo pipefail
+kc=/opt/keycloak/bin/kcadm.sh
+$kc config credentials --server http://localhost:8080 --realm master \
+  --user "$KC_BOOTSTRAP_ADMIN_USERNAME" --password "$KC_BOOTSTRAP_ADMIN_PASSWORD" </dev/null >/dev/null
 
 $kc update realms/Dnd \
-  -s verifyEmail=true -s registrationAllowed=true -s bruteForceProtected=true \
+  -s registrationAllowed=true -s bruteForceProtected=true \
   -s 'passwordPolicy=length(10) and notUsername(undefined) and notEmail(undefined)' \
   -s 'attributes."actionTokenGeneratedByUserLifespan.verify-email"=3600' </dev/null
 IN_CONTAINER
